@@ -2,7 +2,7 @@ name: Publish static website
 
 on:
   push:
-    branches: [main, lenguyenn1401-coder-run-app-voice-bot]
+    branches: [main]
     paths:
       - "docs/**"
       - ".github/workflows/pages.yml"
