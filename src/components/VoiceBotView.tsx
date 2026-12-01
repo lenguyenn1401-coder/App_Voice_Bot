@@ -217,7 +217,7 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
     if (!('speechSynthesis' in window)) {
       // Không có bộ đọc giọng nói: vẫn mô phỏng trạng thái "Đang nói"
       setIsSpeaking(true);
-      window.setTimeout(() => setIsSpeaking(false), simulatedMs);
+      globalThis.setTimeout(() => setIsSpeaking(false), simulatedMs);
       return;
     }
     try {
