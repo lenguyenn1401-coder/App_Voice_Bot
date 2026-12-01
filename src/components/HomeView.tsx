@@ -251,7 +251,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           {m.icon}
                           {m.label}
                         </span>
-                        <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                        <span className="font-semibold text-slate-900 dark:text-slate-100 text-right">
                           {m.value}
                         </span>
                       </div>

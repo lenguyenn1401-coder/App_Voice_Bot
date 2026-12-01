@@ -451,6 +451,14 @@ function buildFallbackReply(
   const norm = normalizeVi(prompt);
   const botName = prefs?.assistantName || 'Trợ lý STEM';
 
+  if (language === 'vi' && (norm.includes('xin chao') || (norm.includes('hom nay') && norm.includes('hoc gi')))) {
+    return 'Xin chào! Hôm nay chúng ta có thể khám phá robot, cảm biến hoặc trí tuệ nhân tạo. Bạn muốn bắt đầu với chủ đề nào?';
+  }
+
+  if (mode === 'study') {
+    return `Mình là trợ lý học tập ${botName}. Với câu hỏi "${prompt}", mình gợi ý học theo 3 bước: (1) đọc khái niệm chính, (2) làm thử một ví dụ nhỏ trên Xe STEM hoặc Voice Bot, (3) tự tóm tắt lại bằng lời của em. Em muốn mình giải thích kỹ phần nào?`;
+  }
+
   if (mode === 'english') {
     if (norm.includes('hello') || norm.includes('hi') || norm.includes('chao')) {
       return `Hello! I am ${botName}, your TP STEM English Tutor. Let us practice speaking about robotics and IoT. Can you tell me what sensor measures distance on our STEM Car?`;
@@ -537,7 +545,7 @@ export async function generateVoiceBotReply(params: {
       const systemInstruction = [
         `Bạn tên là ${botName}, trợ lý AI của hệ thống TP STEM Control (hỗ trợ lịch thực hành GMT+7, ESP32-S3 Voice Bot, Xe STEM và Bếp nướng thông minh).`,
         `Thông số phần cứng ESP32-S3: Micro I2S (WS=4, SCK=5, DIN=6), Loa MAX98357A (LRCK=16, BCLK=15, DOUT=7), ST7789 240x240 (CLK=9, MOSI=10, RST=18, DC=8, CS=14, BL=13).`,
-        `Ngôn ngữ chính: ${language === 'en' ? 'English' : 'Tiếng Việt'}. Chế độ: ${mode}.${styleNote}`,
+        `Ngôn ngữ chính: ${language === 'en' ? 'English' : 'Tiếng Việt'}. Chế độ: ${mode}${mode === 'study' ? ' (trợ lý học tập: giải thích từng bước, gợi mở để học sinh tự suy nghĩ, không làm hộ bài)' : ''}.${styleNote}`,
         `Thời gian hiện tại (Asia/Ho_Chi_Minh): ${vnIsoNow()}.`,
         `Lịch 7 ngày tới: ${JSON.stringify(upcoming.slice(0, 50))}`,
         `Dữ liệu thiết bị: Xe STEM (${car.online ? 'Online' : 'Offline'}, Pin ${car.batteryPct}%, Vật cản ${car.obstacleDistanceCm}cm); Bếp nướng (${grill.grillState}, ${grill.currentTempC.toFixed(1)}°C / ${grill.targetTempC}°C).`,

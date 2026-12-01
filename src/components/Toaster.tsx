@@ -17,7 +17,7 @@ export const Toaster: React.FC = () => {
   return (
     <div
       aria-live="polite"
-      className="fixed z-[60] inset-x-3 bottom-[76px] lg:bottom-6 lg:left-auto lg:right-6 lg:w-96 flex flex-col gap-2 pointer-events-none"
+      className="fixed z-[60] inset-x-3 top-[72px] lg:top-auto lg:bottom-6 lg:left-auto lg:right-6 lg:w-96 flex flex-col gap-2 pointer-events-none"
     >
       {items.map((t) => (
         <div

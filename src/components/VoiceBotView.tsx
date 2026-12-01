@@ -23,6 +23,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { apiFetch, triggerHaptic } from '../lib/api';
+import { toast } from '../lib/toast';
 import type {
   ChatMessage,
   Conversation,
@@ -35,6 +36,7 @@ import type {
 import { VoiceBotCalendarPanel } from './VoiceBotCalendarPanel';
 import { VoiceBotFlasherPanel } from './VoiceBotFlasherPanel';
 import { VoiceBotHardwarePanel } from './VoiceBotHardwarePanel';
+import { VoiceStatusPanel, type OrbState } from './VoiceStatusPanel';
 
 interface VoiceBotViewProps {
   snapshot: RealtimeSnapshot;
@@ -47,6 +49,7 @@ type VoiceBotTab = 'chat' | 'hardware' | 'calendar' | 'flasher';
 const MODES: Array<{ id: VoiceBotMode; label: string; desc: string }> = [
   { id: 'chat', label: 'Trò chuyện tự do', desc: 'Giao tiếp tự nhiên với trợ lý robot' },
   { id: 'stem_qa', label: 'Hỏi đáp kiến thức STEM', desc: 'Giải thích điện tử, lập trình, vật lý' },
+  { id: 'study', label: 'Trợ lý học tập', desc: 'Hướng dẫn từng bước, gợi mở tư duy' },
   { id: 'english', label: 'Học tiếng Anh', desc: 'Luyện hội thoại tiếng Anh chủ đề STEM' },
   { id: 'story', label: 'Kể chuyện', desc: 'Kể chuyện khoa học & sáng tạo' },
   { id: 'quiz', label: 'Đố vui', desc: 'Thử thách câu hỏi trắc nghiệm STEM' },
@@ -90,6 +93,7 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [continuousMode, setContinuousMode] = useState(false);
   const [historySearch, setHistorySearch] = useState('');
   const [dateFilter, setDateFilter] = useState('');
@@ -110,6 +114,7 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
   const [savingPrefs, setSavingPrefs] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const simListenTimerRef = useRef<number | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const continuousRef = useRef(false);
   continuousRef.current = continuousMode;
@@ -125,8 +130,10 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
     }
   }, [activeConvId]);
 
+  // Chỉ cuộn khung hội thoại tới tin nhắn mới (không cuộn cả trang)
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const box = chatEndRef.current?.parentElement;
+    if (box) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
   }, [messages, isSending, pendingCalendar]);
 
   async function loadPreferences() {
@@ -205,7 +212,14 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
   }
 
   function speakText(text: string) {
-    if (!voicebot.speakerEnabled || voicebot.muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (!voicebot.speakerEnabled || voicebot.muted || typeof window === 'undefined') return;
+    const simulatedMs = Math.min(9000, 1200 + text.length * 45);
+    if (!('speechSynthesis' in window)) {
+      // Không có bộ đọc giọng nói: vẫn mô phỏng trạng thái "Đang nói"
+      setIsSpeaking(true);
+      window.setTimeout(() => setIsSpeaking(false), simulatedMs);
+      return;
+    }
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
@@ -213,9 +227,17 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
       utter.volume = Math.max(0, Math.min(1, voicebot.volume / 100));
       utter.rate = voicebot.speechRate;
       utter.pitch = voicebot.voiceGender === 'female' ? 1.15 : 0.85;
+      utter.onstart = () => setIsSpeaking(true);
+      utter.onend = () => setIsSpeaking(false);
+      utter.onerror = () => setIsSpeaking(false);
+      setIsSpeaking(true);
+      // Phòng khi trình duyệt không phát được âm thanh: vẫn mô phỏng trạng thái "Đang nói"
+      window.setTimeout(() => {
+        if (!window.speechSynthesis.speaking) setIsSpeaking(false);
+      }, simulatedMs);
       window.speechSynthesis.speak(utter);
     } catch {
-      // Ignore synthesis error
+      setIsSpeaking(false);
     }
   }
 
@@ -223,6 +245,7 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+    setIsSpeaking(false);
     sendCommand('set_activity', { activityState: 'Đang chờ' });
   }
 
@@ -389,7 +412,12 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
       (window as unknown as { webkitSpeechRecognition?: new () => BrowserSpeechRecognition }).webkitSpeechRecognition;
 
     if (!SpeechRec) {
-      setErrorMsg('Trình duyệt này chưa hỗ trợ Web Speech Recognition; vui lòng nhập câu hỏi bằng bàn phím.');
+      // Trình duyệt không hỗ trợ nhận dạng giọng nói: mô phỏng nghe → chuyển văn bản → trả lời
+      setIsListening(true);
+      sendCommand('set_activity', { activityState: 'Đang nghe' });
+      toast.info('Đang mô phỏng thu âm', 'Trình duyệt chưa hỗ trợ nhận dạng giọng nói nên dùng câu nói mẫu.');
+      if (simListenTimerRef.current) window.clearTimeout(simListenTimerRef.current);
+      simListenTimerRef.current = window.setTimeout(finishSimulatedListening, 2500);
       return;
     }
 
@@ -439,7 +467,22 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
     }
   }
 
+  function finishSimulatedListening() {
+    if (simListenTimerRef.current) window.clearTimeout(simListenTimerRef.current);
+    simListenTimerRef.current = null;
+    setIsListening(false);
+    const samples =
+      voicebot.language === 'en'
+        ? ['Hello, what are we learning today?', 'How does an ultrasonic sensor work?']
+        : ['Xin chào, hôm nay chúng ta học gì?', 'Cảm biến siêu âm hoạt động như thế nào?', 'Servo quay được bao nhiêu độ?'];
+    handleAsk(samples[Math.floor(Math.random() * samples.length)], 'voice');
+  }
+
   function stopSpeechRecognition() {
+    if (simListenTimerRef.current) {
+      finishSimulatedListening();
+      return;
+    }
     setContinuousMode(false);
     setIsListening(false);
     try {
@@ -528,6 +571,14 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
     () => recentCommands.filter((c) => c.projectId === 'car' || c.projectId === 'grill' || c.projectId === 'voicebot').slice(0, 8),
     [recentCommands]
   );
+
+  const orbState: OrbState = isListening
+    ? 'listening'
+    : isSending
+    ? 'processing'
+    : isSpeaking || voicebot.activityState === 'Đang trả lời'
+    ? 'speaking'
+    : 'idle';
 
   return (
     <div className="space-y-5">
@@ -663,9 +714,14 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
 
       {/* TAB 1: CHAT & VOICE CONVERSATION */}
       {activeTab === 'chat' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-          {/* Left/Center: Modes + Conversation + Controls */}
-          <div className="xl:col-span-8 space-y-4">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 xl:items-start xl:[grid-template-rows:auto_1fr]">
+          {/* BÊN TRÁI – TRẠNG THÁI BOT */}
+          <div className="xl:col-span-4 xl:col-start-1 xl:row-start-1">
+            <VoiceStatusPanel voicebot={voicebot} orbState={orbState} />
+          </div>
+
+          {/* BÊN PHẢI – HỘI THOẠI */}
+          <div className="xl:col-span-8 xl:col-start-5 xl:row-start-1 xl:row-span-2 space-y-4">
             {/* 4. CHẾ ĐỘ HOẠT ĐỘNG */}
             <div className="p-4 rounded-xl bg-white dark:bg-[#131C2A] border border-slate-200/80 dark:border-slate-800">
               <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">
@@ -707,14 +763,14 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
                     }}
                     className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-1 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                   >
-                    <Play className="w-3.5 h-3.5" /> Phát lại
+                    <Play className="w-3.5 h-3.5" /> Phát lại câu trả lời
                   </button>
                   <button
                     type="button"
                     onClick={stopSpeaking}
                     className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-1 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                   >
-                    <Square className="w-3.5 h-3.5" /> Ngắt lời
+                    <Square className="w-3.5 h-3.5" /> Ngắt câu trả lời
                   </button>
                   <button
                     type="button"
@@ -909,7 +965,7 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
                   }`}
                 >
                   <Radio className="w-4 h-4" />
-                  <span>{continuousMode ? 'Đang nghe liên tục' : 'Nghe liên tục (1 chạm)'}</span>
+                  <span>{isListening || continuousMode ? 'Đang nghe...' : 'Bắt đầu nói'}</span>
                 </button>
 
                 <button
@@ -1008,7 +1064,7 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
           </div>
 
           {/* 5. LỊCH SỬ HỘI THOẠI & LỆNH THIẾT BỊ */}
-          <div className={`xl:col-span-4 space-y-4 ${showHistoryPanel ? 'block' : 'hidden xl:block'}`}>
+          <div className={`xl:col-span-4 xl:col-start-1 xl:row-start-2 space-y-4 ${showHistoryPanel ? 'block' : 'hidden xl:block'}`}>
             <div className="p-4 rounded-xl bg-white dark:bg-[#131C2A] border border-slate-200/80 dark:border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold">Lịch sử hội thoại</h2>

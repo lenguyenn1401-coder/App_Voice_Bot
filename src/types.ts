@@ -7,6 +7,7 @@ export type ProjectColorStatus = 'connected' | 'off' | 'warning' | 'error';
 export type VoiceBotMode =
   | 'chat'
   | 'stem_qa'
+  | 'study'
   | 'english'
   | 'story'
   | 'quiz'

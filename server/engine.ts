@@ -135,11 +135,7 @@ class StemEngine {
     overheatAlert: false,
     safetyLockReason: null,
     powerLossBlocked: false,
-    tempHistory: [
-      { time: '00:00', currentTempC: 31, targetTempC: 180 },
-      { time: '00:10', currentTempC: 31.5, targetTempC: 180 },
-      { time: '00:20', currentTempC: 32, targetTempC: 180 },
-    ],
+    tempHistory: [],
     updatedAt: nowIso(),
   };
 

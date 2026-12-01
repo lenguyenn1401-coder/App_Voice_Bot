@@ -241,7 +241,7 @@ export const SmartGrillView: React.FC<SmartGrillViewProps> = ({
         ].map((st) => (
           <div key={st.label} className="p-3 rounded-xl bg-white dark:bg-[#131C2A] border border-slate-200/80 dark:border-slate-800 min-w-0">
             <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{st.label}</div>
-            <div className={`mt-1 text-sm font-mono font-bold tabular-nums truncate ${st.cls || ''}`}>{st.val}</div>
+            <div className={`mt-1 text-sm font-bold truncate ${st.cls || ''}`}>{st.val}</div>
           </div>
         ))}
       </div>
@@ -286,8 +286,8 @@ export const SmartGrillView: React.FC<SmartGrillViewProps> = ({
             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-600" />Quá nhiệt</span>
           </div>
 
-          <div className="w-full grid grid-cols-3 gap-2 pt-4 mt-4 border-t border-slate-100 dark:border-slate-800">
-            <button type="button" onClick={() => setShowHeatConfirm(true)} disabled={!grill.sensorHealthy || !grill.online || sessionRunning} className={btnPrimary}>
+          <div className="w-full grid grid-cols-2 gap-2 pt-4 mt-4 border-t border-slate-100 dark:border-slate-800">
+            <button type="button" onClick={() => setShowHeatConfirm(true)} disabled={!grill.sensorHealthy || !grill.online || sessionRunning} className={`${btnPrimary} col-span-2`}>
               <Play className="w-4 h-4" /> <span>Bắt đầu nướng</span>
             </button>
             <button type="button" onClick={() => sendGrillCommand('pause_grill', {}, 'grill_heater')} disabled={!sessionRunning} className={btnOutline}>
@@ -608,11 +608,11 @@ export const SmartGrillView: React.FC<SmartGrillViewProps> = ({
                   {p.id === 'custom' ? (
                     <div className="mt-1 text-[11px] text-slate-500">Tự chọn nhiệt độ, thời gian, quạt và tốc độ quay</div>
                   ) : (
-                    <dl className="mt-1.5 grid grid-cols-2 gap-x-2 text-[11px] text-slate-500 font-mono">
-                      <dt className="sr-only">Nhiệt độ</dt><dd>🌡 {p.temp}°C</dd>
-                      <dt className="sr-only">Thời gian</dt><dd>⏱ {p.mins} phút</dd>
+                    <dl className="mt-1.5 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                      <dt className="sr-only">Nhiệt độ</dt><dd>{p.temp}°C</dd>
+                      <dt className="sr-only">Thời gian</dt><dd>{p.mins} phút</dd>
                       <dt className="sr-only">Quạt</dt><dd>Quạt {p.fan}%</dd>
-                      <dt className="sr-only">Quay</dt><dd>{p.rotate ? `Quay ${p.rpm} v/p` : 'Không quay'}</dd>
+                      <dt className="sr-only">Quay</dt><dd>{p.rotate ? `Quay ${p.rpm} vòng/phút` : 'Không quay'}</dd>
                     </dl>
                   )}
                 </button>
