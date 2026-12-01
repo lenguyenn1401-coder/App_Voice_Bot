@@ -373,32 +373,8 @@ function seedInitialData(): void {
     );
   }
 
-  const taskCount = db.prepare('SELECT COUNT(*) AS cnt FROM tasks').get() as { cnt: number };
-  if (taskCount.cnt === 0) {
-    const insertTask = db.prepare(`
-      INSERT INTO tasks (id, project_id, code, name, component_name, description, enabled, status_text, state_json, sort_order)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
-    // Voice Bot Tasks
-    insertTask.run('vb_mic', 'voicebot', 'Task 1', 'Thu âm Micro I2S', 'Micro I2S INMP441', 'Nhận diện giọng nói và truyền luồng âm thanh', 1, 'Sẵn sàng', JSON.stringify({ micEnabled: true }), 1);
-    insertTask.run('vb_speaker', 'voicebot', 'Task 2', 'Phát loa TTS', 'Loa MAX98357A', 'Phát câu trả lời giọng nói AI', 1, 'Sẵn sàng', JSON.stringify({ speakerEnabled: true, volume: 78 }), 2);
-    insertTask.run('vb_ai_cmd', 'voicebot', 'Task 3', 'Xử lý AI & Lệnh thiết bị', 'Bộ phân tích ngữ nghĩa', 'Hội thoại đa chế độ và điều khiển liên dự án', 1, 'Đang chờ', JSON.stringify({ mode: 'chat' }), 3);
-
-    // STEM Car Tasks
-    insertTask.run('car_drive', 'car', 'Task 1', 'Điều khiển di chuyển', 'Cầu H L298N (2 động cơ)', 'Tiến, lùi, quay trái/phải và dừng khẩn cấp', 1, 'Đang dừng', JSON.stringify({ speed: 55, direction: 'idle' }), 1);
-    insertTask.run('car_servo', 'car', 'Task 2', 'Servo lái bánh trước', 'Servo SG90 / MG90S', 'Điều chỉnh góc lái từ 0° đến 180°', 1, '90° (Giữa)', JSON.stringify({ angle: 90 }), 2);
-    insertTask.run('car_sensors', 'car', 'Task 3', 'Cảm biến siêu âm & Dò đường', 'HC-SR04 + 5 mắt hồng ngoại', 'Đo khoảng cách vật cản và đọc vạch dẫn đường', 1, '68 cm · An toàn', JSON.stringify({ obstacleCm: 68 }), 3);
-    insertTask.run('car_camera', 'car', 'Task 4', 'Camera trực tiếp FPV', 'ESP32-CAM OV2640', 'Truyền hình ảnh góc nhìn xe và chụp ảnh', 1, 'Đang bật (HD 720p)', JSON.stringify({ quality: 'HD 720p' }), 4);
-
-    // Smart Grill Tasks (exact 6 independent tasks)
-    insertTask.run('grill_temp_sensor', 'grill', 'Task 1', 'Đọc cảm biến nhiệt', 'Đầu dò K-Type MAX6675', 'Giám sát nhiệt độ buồng nướng theo thời gian thực', 1, '32°C · Ổn định', JSON.stringify({ healthy: true, currentTempC: 32 }), 1);
-    insertTask.run('grill_fan', 'grill', 'Task 2', 'Điều khiển quạt', 'Quạt đối lưu & làm mát PWM', 'Lưu thông khí nóng hoặc hạ nhiệt nhanh', 0, 'Đang tắt', JSON.stringify({ on: false, speed: 65 }), 2);
-    insertTask.run('grill_heater', 'grill', 'Task 3', 'Điều khiển bộ gia nhiệt', 'Relay SSR + Thanh nhiệt', 'Gia nhiệt đạt ngưỡng mục tiêu (có khóa an toàn)', 0, 'Đang tắt', JSON.stringify({ on: false, targetTempC: 180 }), 3);
-    insertTask.run('grill_rotisserie', 'grill', 'Task 4', 'Động cơ quay vỉ nướng', 'Động cơ giảm tốc 12V', 'Quay đều xiên/vỉ nướng tránh cháy cục bộ', 0, 'Đang tắt', JSON.stringify({ on: false }), 4);
-    insertTask.run('grill_timer', 'grill', 'Task 5', 'Bộ đếm thời gian', 'Timer đếm ngược ESP32', 'Hẹn giờ nướng và tự ngắt khi hoàn tất', 0, '15:00 · Chờ', JSON.stringify({ remainingSec: 900 }), 5);
-    insertTask.run('grill_alert', 'grill', 'Task 6', 'Cảnh báo nhiệt độ', 'Còi Buzzer & Rơ-le ngắt cứng', 'Phát cảnh báo và cắt nguồn khi quá nhiệt', 1, 'Đang giám sát (<250°C)', JSON.stringify({ maxLimit: 250 }), 6);
-  }
+  // Danh mục Task được tạo/cập nhật theo mô hình chuẩn (xem SPEC_TASKS bên dưới).
+  syncSpecTaskCatalogue();
 
   const permCount = db.prepare('SELECT COUNT(*) AS cnt FROM permissions').get() as { cnt: number };
   if (permCount.cnt === 0) {
@@ -408,9 +384,9 @@ function seedInitialData(): void {
     `);
 
     const allTasksByProj: Record<ProjectId, string[]> = {
-      voicebot: ['vb_mic', 'vb_speaker', 'vb_ai_cmd'],
-      car: ['car_drive', 'car_servo', 'car_sensors', 'car_camera'],
-      grill: ['grill_temp_sensor', 'grill_fan', 'grill_heater', 'grill_rotisserie', 'grill_timer', 'grill_alert'],
+      voicebot: ['vb_mic', 'vb_stt', 'vb_ai_cmd', 'vb_speaker', 'vb_volume'],
+      car: ['car_drive', 'car_motor_left', 'car_motor_right', 'car_servo', 'car_sensors', 'car_camera', 'car_battery', 'car_estop'],
+      grill: ['grill_temp_sensor', 'grill_fan', 'grill_heater', 'grill_rotisserie', 'grill_timer', 'grill_alert', 'grill_estop'],
     };
 
     for (const userId of ['usr_admin_1', 'usr_admin_2']) {
@@ -432,7 +408,7 @@ function seedInitialData(): void {
       1,
       1,
       0,
-      JSON.stringify(['grill_temp_sensor', 'grill_fan', 'grill_rotisserie', 'grill_timer', 'grill_alert'])
+      JSON.stringify(['grill_temp_sensor', 'grill_fan', 'grill_rotisserie', 'grill_timer', 'grill_alert', 'grill_estop'])
     );
   }
 
@@ -506,6 +482,63 @@ function seedInitialData(): void {
 // Query Helpers (All parameterized)
 // ---------------------------------------------------------------------------
 
+/**
+ * Danh mục Task chuẩn theo mô hình Project → Task → Device.
+ * Mỗi Task chỉ điều khiển một thiết bị hoặc một bộ phận.
+ * Được đồng bộ mỗi lần khởi động (giữ nguyên trạng thái đang chạy của Task đã có).
+ */
+const SPEC_TASKS: Array<{
+  id: string;
+  projectId: ProjectId;
+  code: string;
+  name: string;
+  component: string;
+  description: string;
+  status: string;
+}> = [
+  { id: 'vb_mic', projectId: 'voicebot', code: 'Task 1', name: 'Thu âm giọng nói', component: 'Micro I2S INMP441', description: 'Thu luồng âm thanh từ micro và phát hiện giọng nói', status: 'Sẵn sàng' },
+  { id: 'vb_stt', projectId: 'voicebot', code: 'Task 2', name: 'Chuyển giọng nói thành văn bản', component: 'Bộ nhận dạng giọng nói (STT)', description: 'Chuyển câu nói thành văn bản tiếng Việt / tiếng Anh', status: 'Sẵn sàng' },
+  { id: 'vb_ai_cmd', projectId: 'voicebot', code: 'Task 3', name: 'Xử lý câu hỏi AI', component: 'Trợ lý AI Gemini', description: 'Hiểu câu hỏi, trả lời theo chế độ và nhận lệnh điều khiển thiết bị', status: 'Đang chờ' },
+  { id: 'vb_speaker', projectId: 'voicebot', code: 'Task 4', name: 'Phát giọng nói', component: 'Loa I2S MAX98357A', description: 'Đọc câu trả lời bằng giọng nói (TTS)', status: 'Sẵn sàng' },
+  { id: 'vb_volume', projectId: 'voicebot', code: 'Task 5', name: 'Điều chỉnh âm lượng', component: 'Bộ khuếch đại MAX98357A', description: 'Tăng/giảm âm lượng và tắt tiếng loa', status: 'Âm lượng 78%' },
+
+  { id: 'car_motor_left', projectId: 'car', code: 'Task 1', name: 'Điều khiển động cơ trái', component: 'Động cơ DC trái · L298N kênh A', description: 'Chiều quay và tốc độ bánh trái', status: 'Đang dừng' },
+  { id: 'car_motor_right', projectId: 'car', code: 'Task 2', name: 'Điều khiển động cơ phải', component: 'Động cơ DC phải · L298N kênh B', description: 'Chiều quay và tốc độ bánh phải', status: 'Đang dừng' },
+  { id: 'car_servo', projectId: 'car', code: 'Task 3', name: 'Điều khiển servo', component: 'Servo SG90 / MG90S', description: 'Quay góc từ 0° đến 180°', status: '90° (Giữa)' },
+  { id: 'car_sensors', projectId: 'car', code: 'Task 4', name: 'Đọc cảm biến khoảng cách', component: 'Cảm biến siêu âm HC-SR04', description: 'Đo khoảng cách vật cản và cảnh báo va chạm', status: '68 cm · An toàn' },
+  { id: 'car_battery', projectId: 'car', code: 'Task 5', name: 'Theo dõi pin', component: 'Cầu phân áp đo pin Li-ion 2S', description: 'Đo dung lượng pin và tự dừng khi pin yếu', status: 'Ổn định' },
+  { id: 'car_estop', projectId: 'car', code: 'Task 6', name: 'Dừng khẩn cấp', component: 'Ngắt nguồn động cơ L298N', description: 'Đưa tốc độ về 0 và dừng cả hai động cơ ngay lập tức', status: 'Sẵn sàng' },
+
+  { id: 'grill_temp_sensor', projectId: 'grill', code: 'Task 1', name: 'Đọc nhiệt độ', component: 'Đầu dò K-Type + MAX6675', description: 'Giám sát nhiệt độ buồng nướng than theo thời gian thực', status: '32°C · Ổn định' },
+  { id: 'grill_fan', projectId: 'grill', code: 'Task 2', name: 'Điều khiển quạt hút khói', component: 'Quạt hút khói 12V PWM', description: 'Hút và thoát khói, chỉnh tốc độ 0–100% hoặc tự động', status: 'Đã dừng' },
+  { id: 'grill_rotisserie', projectId: 'grill', code: 'Task 3', name: 'Điều khiển động cơ quay', component: 'Động cơ giảm tốc quay vỉ 12V', description: 'Quay đều vỉ/xiên nướng, chọn tốc độ và chiều quay', status: 'Tạm dừng' },
+  { id: 'grill_timer', projectId: 'grill', code: 'Task 4', name: 'Quản lý thời gian', component: 'Bộ đếm thời gian ESP32', description: 'Hẹn giờ nướng, tạm dừng/tiếp tục và báo khi hết giờ', status: '15:00 · Chờ' },
+  { id: 'grill_alert', projectId: 'grill', code: 'Task 5', name: 'Cảnh báo quá nhiệt', component: 'Còi buzzer + ngưỡng nhiệt an toàn', description: 'Phát cảnh báo và dừng phiên nướng khi quá nhiệt', status: 'Đang giám sát (<250°C)' },
+  { id: 'grill_estop', projectId: 'grill', code: 'Task 6', name: 'Dừng khẩn cấp', component: 'Rơ-le ngắt động cơ quay', description: 'Dừng động cơ quay và bộ điều khiển; giữ quạt hút khói chạy', status: 'Sẵn sàng' },
+];
+
+/** Các Task cũ không còn trong mô hình chuẩn. */
+const OBSOLETE_TASK_IDS = ['car_drive', 'car_camera', 'grill_heater'];
+
+export function syncSpecTaskCatalogue(): void {
+  const upsert = db.prepare(`
+    INSERT INTO tasks (id, project_id, code, name, component_name, description, enabled, status_text, state_json, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, 1, ?, '{}', ?)
+    ON CONFLICT(id) DO UPDATE SET
+      project_id = excluded.project_id,
+      code = excluded.code,
+      name = excluded.name,
+      component_name = excluded.component_name,
+      description = excluded.description,
+      sort_order = excluded.sort_order
+  `);
+  SPEC_TASKS.forEach((t, idx) => {
+    upsert.run(t.id, t.projectId, t.code, t.name, t.component, t.description, t.status, idx + 1);
+  });
+  const del = db.prepare('DELETE FROM tasks WHERE id = ?');
+  for (const id of OBSOLETE_TASK_IDS) del.run(id);
+}
+
 export function mapUserRow(row: Record<string, unknown>): UserProfile {
   return {
     id: String(row.id),
@@ -568,12 +601,12 @@ export function createUserAccount(params: {
 
   // Assign default permissions based on role
   const allTasksByProj: Record<ProjectId, string[]> = {
-    voicebot: ['vb_mic', 'vb_speaker', 'vb_ai_cmd'],
-    car: ['car_drive', 'car_servo', 'car_sensors', 'car_camera'],
+    voicebot: ['vb_mic', 'vb_stt', 'vb_ai_cmd', 'vb_speaker', 'vb_volume'],
+    car: ['car_drive', 'car_motor_left', 'car_motor_right', 'car_servo', 'car_sensors', 'car_camera', 'car_battery', 'car_estop'],
     grill:
       params.role === 'student'
-        ? ['grill_temp_sensor', 'grill_fan', 'grill_rotisserie', 'grill_timer', 'grill_alert']
-        : ['grill_temp_sensor', 'grill_fan', 'grill_heater', 'grill_rotisserie', 'grill_timer', 'grill_alert'],
+        ? ['grill_temp_sensor', 'grill_fan', 'grill_rotisserie', 'grill_timer', 'grill_alert', 'grill_estop']
+        : ['grill_temp_sensor', 'grill_fan', 'grill_heater', 'grill_rotisserie', 'grill_timer', 'grill_alert', 'grill_estop'],
   };
 
   const insertPerm = db.prepare(`
@@ -871,6 +904,13 @@ export function listCommandLogs(limit = 100, projectId?: ProjectId): CommandLog[
     mqttTopic: String(r.mqtt_topic),
     createdAt: String(r.created_at),
   }));
+}
+
+/** Xóa dữ liệu phát sinh khi mô phỏng (lịch sử lệnh, số liệu cảm biến, thông báo). */
+export function clearSimulationData(): void {
+  db.exec('DELETE FROM command_logs;');
+  db.exec('DELETE FROM sensor_readings;');
+  db.exec('DELETE FROM notifications;');
 }
 
 export function recordSensorReading(

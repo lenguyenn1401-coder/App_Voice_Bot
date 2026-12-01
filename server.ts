@@ -327,6 +327,19 @@ async function startServer(): Promise<void> {
     }
   });
 
+  app.post('/api/simulation/reset', requireAuth, requireRole(['admin', 'teacher']), (req: AuthedRequest, res) => {
+    engine.resetSimulation();
+    addNotification({
+      projectId: 'voicebot',
+      severity: 'info',
+      title: 'Đã reset dữ liệu mô phỏng',
+      message: `${req.user!.fullName} đã đưa toàn bộ thiết bị mô phỏng về trạng thái mặc định.`,
+    });
+    const snapshot = engine.getSnapshot();
+    broadcastAll('state_update', snapshot);
+    res.json({ ok: true, snapshot });
+  });
+
   app.post('/api/car/leave', requireAuth, (req: AuthedRequest, res) => {
     engine.forceCarStopOnLeave(req.user!);
     res.json({ ok: true });
@@ -711,7 +724,7 @@ async function startServer(): Promise<void> {
   // ---- HISTORY, SENSORS, NOTIFICATIONS, TASKS ----
   app.get('/api/history', requireAuth, (req, res) => {
     const projectId = req.query.projectId ? (String(req.query.projectId) as ProjectId) : undefined;
-    const limit = Math.min(200, Math.max(10, Number(req.query.limit || 100)));
+    const limit = Math.min(500, Math.max(10, Number(req.query.limit || 100)));
     res.json({ logs: listCommandLogs(limit, projectId) });
   });
 

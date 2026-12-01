@@ -1,0 +1,71 @@
+name: Web CI (TP STEM Control)
+
+on:
+  push:
+    branches: ["main", "claude/**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Cài thư viện
+        run: bun install
+
+      - name: Kiểm tra kiểu TypeScript
+        run: npm run lint
+
+      - name: Build giao diện
+        run: npm run build
+
+      - name: Cài Playwright cho kiểm thử
+        run: |
+          npm install --no-save --prefix /tmp/pw playwright@1.49.1
+          /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Chạy server và kiểm thử giao diện (desktop + điện thoại)
+        run: |
+          NODE_ENV=production PORT=3000 npx tsx server.ts > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:3000/ >/dev/null && break; sleep 1; done
+          NODE_PATH=/tmp/pw/node_modules node e2e/smoke.cjs
+
+      - name: In log server
+        if: always()
+        run: cat server.log || true
+
+      - name: Đẩy ảnh chụp màn hình lên nhánh ci-screenshots
+        if: always() && github.event_name == 'push'
+        run: |
+          [ -d e2e/screenshots ] || exit 0
+          cp -r e2e/screenshots /tmp/shots
+          cp server.log /tmp/shots/server.log 2>/dev/null || true
+          cd /tmp/shots
+          git init -q
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git checkout -q -b ci-screenshots
+          git add -A
+          git commit -qm "Ảnh chụp CI cho ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
+
+      - name: Lưu ảnh chụp màn hình
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: e2e/screenshots
+          if-no-files-found: ignore

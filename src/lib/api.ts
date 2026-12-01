@@ -1,3 +1,6 @@
+import { actionLabel, QUIET_ACTIONS } from './labels';
+import { toast } from './toast';
+
 let memToken: string | null = null;
 
 export function setAuthToken(token: string | null): void {
@@ -18,7 +21,37 @@ export function triggerHaptic(pattern: number | number[] = 18): void {
   }
 }
 
-export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+export interface ApiOptions extends RequestInit {
+  /** Không hiển thị thông báo nổi cho lệnh điều khiển (dùng cho lệnh gửi liên tục). */
+  quiet?: boolean;
+}
+
+function readCommandAction(url: string, options: ApiOptions): string | null {
+  if (url !== '/api/commands' || (options.method || 'GET').toUpperCase() !== 'POST') return null;
+  try {
+    const body = JSON.parse(String(options.body || '{}')) as { action?: unknown };
+    return typeof body.action === 'string' ? body.action : null;
+  } catch {
+    return null;
+  }
+}
+
+function notifyCommand(action: string, ok: boolean, detail?: string): void {
+  if (ok) {
+    if (action === 'emergency_stop') {
+      toast.warning('Đã dừng khẩn cấp', 'Thiết bị đã dừng an toàn, tốc độ và động cơ đã về 0.');
+    } else {
+      toast.success(`${actionLabel(action)} thành công`, 'Thiết bị đã phản hồi: Hoàn thành.');
+    }
+  } else {
+    toast.error(`${actionLabel(action)} thất bại`, detail);
+  }
+}
+
+export async function apiFetch<T>(url: string, opts: ApiOptions = {}): Promise<T> {
+  const { quiet, ...options } = opts;
+  const commandAction = readCommandAction(url, options);
+  const shouldNotify = Boolean(commandAction) && !quiet && !QUIET_ACTIONS.has(commandAction as string);
   const headers = new Headers(options.headers || {});
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -27,11 +60,18 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
     headers.set('Authorization', `Bearer ${memToken}`);
   }
 
-  const res = await fetch(url, {
-    ...options,
-    headers,
-    credentials: 'include',
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers,
+      credentials: 'include',
+    });
+  } catch {
+    const msg = 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.';
+    if (shouldNotify) notifyCommand(commandAction as string, false, msg);
+    throw new Error(msg);
+  }
 
   const text = await res.text();
   let parsed: Record<string, unknown> | null = null;
@@ -49,8 +89,11 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
 
   if (!res.ok) {
     const errMsg = parsed && typeof parsed.error === 'string' ? parsed.error : `Yêu cầu thất bại (${res.status})`;
+    if (shouldNotify) notifyCommand(commandAction as string, false, errMsg);
     throw new Error(errMsg);
   }
+
+  if (shouldNotify) notifyCommand(commandAction as string, true);
 
   return (parsed ?? {}) as T;
 }

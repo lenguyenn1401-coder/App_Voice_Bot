@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   Wifi,
 } from 'lucide-react';
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch, triggerHaptic } from '../lib/api';
 import type { CarDirection, CarMode, RealtimeSnapshot } from '../types';
 
@@ -25,12 +26,28 @@ interface StemCarViewProps {
 }
 
 const CAR_MODES: Array<{ id: CarMode; label: string }> = [
-  { id: 'manual', label: 'Thủ công' },
-  { id: 'avoid', label: 'Tránh vật cản' },
-  { id: 'line', label: 'Đi theo đường kẻ' },
+  { id: 'manual', label: 'Điều khiển thủ công' },
+  { id: 'avoid', label: 'Tự động tránh vật cản' },
+  { id: 'line', label: 'Dò đường' },
   { id: 'patrol', label: 'Tuần tra' },
-  { id: 'saved_route', label: 'Lộ trình đã lưu' },
+  { id: 'saved_route', label: 'Chạy theo lộ trình' },
 ];
+
+const DIRECTION_LABELS: Record<string, string> = {
+  idle: 'Đứng yên',
+  forward: 'Tiến',
+  backward: 'Lùi',
+  left: 'Rẽ trái',
+  right: 'Rẽ phải',
+  spin_left: 'Xoay trái',
+  spin_right: 'Xoay phải',
+};
+
+const MOTOR_DIR_LABELS: Record<'forward' | 'backward' | 'stop', string> = {
+  forward: 'Quay tiến',
+  backward: 'Quay lùi',
+  stop: 'Dừng',
+};
 
 export const StemCarView: React.FC<StemCarViewProps> = ({
   snapshot,
@@ -43,6 +60,8 @@ export const StemCarView: React.FC<StemCarViewProps> = ({
   const [joyOffset, setJoyOffset] = useState({ x: 0, y: 0 });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [snapshotStatus, setSnapshotStatus] = useState<string | null>(null);
+  const [speedDraft, setSpeedDraft] = useState(car.speed);
+  const [distanceHistory, setDistanceHistory] = useState<Array<{ time: string; cm: number }>>([]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const joyZoneRef = useRef<HTMLDivElement | null>(null);
@@ -52,6 +71,32 @@ export const StemCarView: React.FC<StemCarViewProps> = ({
   useEffect(() => {
     setServoInput(String(car.servoAngle));
   }, [car.servoAngle]);
+
+  useEffect(() => {
+    setSpeedDraft(car.speed);
+  }, [car.speed]);
+
+  // Lưu lịch sử khoảng cách vật cản để vẽ biểu đồ theo thời gian
+  useEffect(() => {
+    const time = new Date(car.updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setDistanceHistory((prev) => {
+      if (prev.length > 0 && prev[prev.length - 1].time === time) return prev;
+      return [...prev.slice(-39), { time, cm: car.obstacleDistanceCm }];
+    });
+  }, [car.updatedAt, car.obstacleDistanceCm]);
+
+  // An toàn: đóng tab / tải lại trang khi xe đang chạy → gửi lệnh dừng
+  useEffect(() => {
+    const onUnload = () => {
+      try {
+        navigator.sendBeacon?.('/api/car/leave');
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('pagehide', onUnload);
+    return () => window.removeEventListener('pagehide', onUnload);
+  }, []);
 
   // Safety: Auto-stop car when leaving the page or closing tab
   useEffect(() => {
@@ -202,6 +247,7 @@ export const StemCarView: React.FC<StemCarViewProps> = ({
     try {
       const res = await apiFetch<{ snapshot: RealtimeSnapshot }>('/api/commands', {
         method: 'POST',
+        quiet: silent,
         body: JSON.stringify({
           projectId: 'car',
           taskId,
@@ -275,14 +321,22 @@ export const StemCarView: React.FC<StemCarViewProps> = ({
         <div className="flex items-center gap-3">
           <button
             type="button"
+            aria-label={fullscreen ? 'Thu gọn' : 'Quay lại trang chủ'}
             onClick={() => {
               if (fullscreen) setFullscreen(false);
               else onBack();
             }}
-            className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2A] text-sm font-medium flex items-center gap-1.5 cursor-pointer"
+            className="h-10 px-3 shrink-0 whitespace-nowrap rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2A] text-sm font-medium flex items-center gap-1.5 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>{fullscreen ? 'Thu gọn' : 'Trang chủ'}</span>
+            {fullscreen ? (
+              <span>Thu gọn</span>
+            ) : (
+              <>
+                <span className="hidden sm:inline">Quay lại trang chủ</span>
+                <span className="sm:hidden">Trang chủ</span>
+              </>
+            )}
           </button>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Điều khiển xe STEM</h1>
@@ -331,12 +385,12 @@ export const StemCarView: React.FC<StemCarViewProps> = ({
       {/* 1. TRẠNG THÁI XE */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
         {[
-          { label: 'Kết nối', val: car.online ? 'Online' : 'Offline', highlight: car.online ? 'text-emerald-600' : 'text-red-600' },
+          { label: 'Kết nối', val: car.online ? 'Trực tuyến' : 'Ngoại tuyến', highlight: car.online ? 'text-emerald-600' : 'text-red-600' },
           { label: 'Trạng thái', val: car.movingState, highlight: car.movingState === 'Đang chạy' ? 'text-[#0F62FE]' : '' },
-          { label: 'Hướng', val: car.direction.toUpperCase() },
+          { label: 'Hướng', val: DIRECTION_LABELS[car.direction] ?? car.direction },
           { label: 'Tốc độ', val: `${car.speed}%` },
           { label: 'Góc Servo', val: `${car.servoAngle}°` },
-          { label: 'Pin', val: `${Math.round(car.batteryPct)}%`, icon: <Battery className="w-3.5 h-3.5" /> },
+          { label: 'Pin', val: `${Math.round(car.batteryPct)}%`, icon: <Battery className="w-3.5 h-3.5" />, highlight: car.batteryPct <= 20 ? 'text-amber-600' : '' },
           { label: 'Wi-Fi', val: `${car.wifiRssi} dBm`, icon: <Wifi className="w-3.5 h-3.5" /> },
           { label: 'Vật cản', val: `${car.obstacleDistanceCm} cm`, highlight: car.obstacleDistanceCm < 20 ? 'text-red-600' : '' },
         ].map((item) => (
@@ -348,7 +402,7 @@ export const StemCarView: React.FC<StemCarViewProps> = ({
               {item.icon}
               {item.label}
             </div>
-            <div className={`mt-1 text-sm font-mono font-bold tabular-nums ${item.highlight || ''}`}>{item.val}</div>
+            <div className={`mt-1 text-sm font-bold truncate ${item.highlight || ''}`}>{item.val}</div>
           </div>
         ))}
       </div>
@@ -472,30 +526,42 @@ export const StemCarView: React.FC<StemCarViewProps> = ({
                 type="range"
                 min={0}
                 max={100}
-                value={car.speed}
-                onChange={(e) => sendCarCommand('set_speed', { speed: Number(e.target.value), preset: 'custom' })}
-                className="w-full accent-[#0F62FE]"
+                value={speedDraft}
+                aria-label="Tốc độ xe"
+                onChange={(e) => setSpeedDraft(Number(e.target.value))}
+                onPointerUp={() => sendCarCommand('set_speed', { speed: speedDraft, preset: 'custom' })}
+                onKeyUp={(e) => {
+                  e.stopPropagation();
+                  sendCarCommand('set_speed', { speed: speedDraft, preset: 'custom' });
+                }}
+                className="w-full accent-[#0F62FE] h-8"
               />
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
-                  { id: 'slow', label: 'Chậm 30%', val: 30 },
-                  { id: 'medium', label: 'TB 55%', val: 55 },
-                  { id: 'fast', label: 'Nhanh 85%', val: 85 },
-                  { id: 'custom', label: 'Dừng 0%', val: 0 },
-                ].map((p) => (
-                  <button
-                    key={p.label}
-                    type="button"
-                    onClick={() => sendCarCommand('set_speed', { speed: p.val, preset: p.id })}
-                    className={`h-9 rounded-lg border text-xs font-medium cursor-pointer ${
-                      car.speed === p.val
-                        ? 'border-[#0F62FE] bg-blue-50 dark:bg-blue-950/40 text-[#0F62FE] dark:text-blue-300'
-                        : 'border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
+                  { id: 'slow', label: 'Chậm', val: 30 },
+                  { id: 'medium', label: 'Trung bình', val: 55 },
+                  { id: 'fast', label: 'Nhanh', val: 85 },
+                  { id: 'custom', label: 'Tùy chỉnh', val: null },
+                ].map((p) => {
+                  const active = car.speedPreset === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => sendCarCommand('set_speed', { speed: p.val ?? speedDraft, preset: p.id })}
+                      className={`h-10 rounded-lg border text-xs font-semibold cursor-pointer ${
+                        active
+                          ? 'border-[#0F62FE] bg-blue-50 dark:bg-blue-950/40 text-[#0F62FE] dark:text-blue-300'
+                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {p.label}
+                      {p.val !== null && <span className="block font-mono font-normal text-[11px] opacity-70">{p.val}%</span>}
+                      {p.val === null && <span className="block font-mono font-normal text-[11px] opacity-70">Kéo thanh trượt</span>}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -709,10 +775,14 @@ export const StemCarView: React.FC<StemCarViewProps> = ({
                 return (
                   <div key={side} className="p-3 rounded-lg bg-slate-50 dark:bg-[#0B111A] border border-slate-200/70 dark:border-slate-800 space-y-2">
                     <div className="flex justify-between text-xs font-semibold">
-                      <span>{side === 'left' ? 'Động cơ Trái' : 'Động cơ Phải'}</span>
-                      <span className="font-mono">
-                        {spd}% · {dir}
+                      <span>{side === 'left' ? 'Động cơ trái' : 'Động cơ phải'}</span>
+                      <span className={`${spd > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'}`}>
+                        {spd > 0 ? 'Đang chạy' : 'Đang dừng'}
                       </span>
+                    </div>
+                    <div className="flex justify-between text-[11px] text-slate-500">
+                      <span>Chiều quay: <strong className="text-slate-700 dark:text-slate-200">{MOTOR_DIR_LABELS[dir]}</strong></span>
+                      <span>Tốc độ: <strong className="font-mono text-slate-700 dark:text-slate-200">{spd}%</strong></span>
                     </div>
                     <input
                       type="range"
@@ -737,37 +807,87 @@ export const StemCarView: React.FC<StemCarViewProps> = ({
             </div>
           </div>
 
-          {/* Cảm biến & Kiểm thử an toàn */}
-          <div className="p-4 rounded-xl bg-white dark:bg-[#131C2A] border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                Cảm biến dò đường (5 mắt IR) & Hoạt động
+          {/* Cảm biến khoảng cách, cảm biến trái/phải, biểu đồ */}
+          <div className="p-4 rounded-xl bg-white dark:bg-[#131C2A] border border-slate-200/80 dark:border-slate-800 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold">Cảm biến & cảnh báo va chạm</h2>
+              <button
+                type="button"
+                onClick={() => sendCarCommand('simulate_obstacle', { distanceCm: 11 }, 'car_sensors')}
+                className="h-9 px-3 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <AlertOctagon className="w-4 h-4" /> Mô phỏng vật cản gần (11 cm)
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className={`p-3 rounded-lg border ${car.obstacleDistanceCm < 15 ? 'border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/30' : car.obstacleDistanceCm < 30 ? 'border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30' : 'border-slate-200/70 bg-slate-50 dark:border-slate-800 dark:bg-[#0B111A]'}`}>
+                <div className="text-[11px] text-slate-500">Khoảng cách vật cản (HC-SR04)</div>
+                <div className="text-2xl font-mono font-bold tabular-nums">{car.obstacleDistanceCm} cm</div>
+                <div className={`text-xs font-semibold ${car.obstacleDistanceCm < 15 ? 'text-red-600' : car.obstacleDistanceCm < 30 ? 'text-amber-600' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                  {car.obstacleDistanceCm < 15 ? 'Cảnh báo va chạm!' : car.obstacleDistanceCm < 30 ? 'Vật cản gần' : 'An toàn'}
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                {car.lineSensors.map((v, idx) => (
-                  <span
-                    key={idx}
-                    className={`w-7 h-7 rounded-md font-mono text-xs font-bold flex items-center justify-center ${
-                      v === 1 ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
-                    }`}
-                  >
-                    {v}
-                  </span>
-                ))}
-                <span className="text-xs font-mono text-slate-500 ml-2">Uptime: {car.uptimeSec}s</span>
+              {(['left', 'right'] as const).map((side) => {
+                const vals = side === 'left' ? car.lineSensors.slice(0, 2) : car.lineSensors.slice(3, 5);
+                const detected = vals.some((v) => v === 1);
+                return (
+                  <div key={side} className="p-3 rounded-lg border border-slate-200/70 bg-slate-50 dark:border-slate-800 dark:bg-[#0B111A]">
+                    <div className="text-[11px] text-slate-500">Cảm biến {side === 'left' ? 'trái' : 'phải'} (hồng ngoại)</div>
+                    <div className={`text-base font-bold ${detected ? 'text-amber-600' : 'text-emerald-600 dark:text-emerald-400'}`}>{detected ? 'Phát hiện vạch/vật' : 'Trống'}</div>
+                    <div className="text-[11px] font-mono text-slate-400">Tín hiệu: {vals.join(' ')}</div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+                <span>Khoảng cách vật cản theo thời gian</span>
+                <span className="font-mono">Ngưỡng dừng 15 cm</span>
+              </div>
+              <div className="h-44">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={distanceHistory} margin={{ left: -16, right: 8, top: 6 }}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.18} />
+                    <XAxis dataKey="time" tick={{ fontSize: 10 }} minTickGap={28} />
+                    <YAxis domain={[0, 150]} tick={{ fontSize: 10 }} unit="cm" />
+                    <Tooltip />
+                    <ReferenceLine y={15} stroke="#DC2626" strokeDasharray="4 4" />
+                    <Line type="monotone" dataKey="cm" name="Khoảng cách (cm)" stroke="#0F62FE" strokeWidth={2} dot={false} isAnimationActive={false} />
+                  </LineChart>
+                </ResponsiveContainer>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => sendCarCommand('simulate_obstacle', { distanceCm: 11 }, 'car_sensors')}
-              className="h-9 px-3 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-            >
-              <AlertOctagon className="w-4 h-4" /> Mô phỏng vật cản gần (11 cm)
-            </button>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span className="font-semibold text-slate-600 dark:text-slate-300">Dò đường (5 mắt IR):</span>
+              {car.lineSensors.map((v, idx) => (
+                <span
+                  key={idx}
+                  className={`w-7 h-7 rounded-md font-mono text-xs font-bold flex items-center justify-center ${
+                    v === 1 ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  {v}
+                </span>
+              ))}
+              <span className="font-mono ml-auto">Thời gian hoạt động: {car.uptimeSec}s</span>
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Nút dừng khẩn cấp luôn trong tầm tay trên điện thoại */}
+      <button
+        type="button"
+        onClick={handleEmergencyStop}
+        aria-label="Dừng khẩn cấp xe"
+        className="lg:hidden fixed right-4 bottom-[84px] z-40 h-16 px-5 rounded-2xl bg-red-600 active:bg-red-700 text-white font-bold text-sm flex items-center gap-2 shadow-xl shadow-red-600/30 cursor-pointer"
+      >
+        <OctagonX className="w-6 h-6" />
+        DỪNG
+      </button>
     </div>
   );
 };

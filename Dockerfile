@@ -1,26 +1,20 @@
-FROM python:3.12-slim
+# TP STEM Control — Node.js 22 (Express + Vite + SQLite tích hợp sẵn của Node)
+FROM node:22-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
+ENV NODE_ENV=production \
     HOST=0.0.0.0 \
-    PORT=8000
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system --gid 10001 chatbot \
-    && useradd --system --uid 10001 --gid chatbot --home-dir /app chatbot
+    PORT=3000
 
 WORKDIR /app
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
-COPY --chown=10001:10001 *.py ./
-COPY --chown=10001:10001 static ./static
-COPY --chown=10001:10001 models ./models
-RUN mkdir -p /app/data && chown 10001:10001 /app/data
 
-USER 10001:10001
-EXPOSE 8000
+COPY package.json bun.lock ./
+RUN npm install -g bun@1 && NODE_ENV=development bun install
+
+COPY . .
+RUN npm run build && mkdir -p /app/data
+
+EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3)" || exit 1
-CMD ["python", "server.py"]
+  CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+CMD ["npx", "tsx", "server.ts"]
