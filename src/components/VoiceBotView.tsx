@@ -59,7 +59,7 @@ const QUICK_COMMANDS = [
   'Quay servo sang trái.',
   'Bật đèn báo trạng thái.',
   'Đọc nhiệt độ bếp nướng.',
-  'Bật quạt làm mát.',
+  'Bật quạt hút khói.',
   'Bật bếp nướng lên 200 độ.',
 ];
 
@@ -537,10 +537,12 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
           <button
             type="button"
             onClick={onBack}
+            aria-label="Quay lại trang chủ"
             className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2A] text-sm font-medium flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Trang chủ</span>
+            <span className="hidden sm:inline">Quay lại trang chủ</span>
+            <span className="sm:hidden">Trang chủ</span>
           </button>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Voice Bot AI — {voicebot.assistantName}</h1>

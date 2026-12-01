@@ -7,6 +7,9 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   web:
     runs-on: ubuntu-latest
@@ -43,6 +46,21 @@ jobs:
       - name: In log server
         if: always()
         run: cat server.log || true
+
+      - name: Đẩy ảnh chụp màn hình lên nhánh ci-screenshots
+        if: always() && github.event_name == 'push'
+        run: |
+          [ -d e2e/screenshots ] || exit 0
+          cp -r e2e/screenshots /tmp/shots
+          cp server.log /tmp/shots/server.log 2>/dev/null || true
+          cd /tmp/shots
+          git init -q
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git checkout -q -b ci-screenshots
+          git add -A
+          git commit -qm "Ảnh chụp CI cho ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
 
       - name: Lưu ảnh chụp màn hình
         if: always()

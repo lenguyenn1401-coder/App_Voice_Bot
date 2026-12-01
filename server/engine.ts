@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   addNotification,
+  clearSimulationData,
   getPermissionsForUser,
   insertCommandLog,
   listCommandLogs,
@@ -119,8 +120,13 @@ class StemEngine {
     heaterOn: false,
     fanOn: false,
     fanSpeed: 65,
+    fanAuto: true,
     rotisserieOn: false,
+    rotisserieSpeedRpm: 4,
+    rotisserieDirection: 'cw',
+    rotisserieRunSec: 0,
     timerEnabled: false,
+    timerPaused: false,
     timerTotalSec: 900,
     timerRemainingSec: 900,
     presetMode: 'custom',
@@ -136,6 +142,28 @@ class StemEngine {
     ],
     updatedAt: nowIso(),
   };
+
+  /** Bản sao trạng thái ban đầu của 3 thiết bị, dùng cho chức năng "Reset dữ liệu mô phỏng". */
+  private readonly initialState = structuredClone({
+    voicebot: this.voicebot,
+    car: this.car,
+    grill: this.grill,
+  });
+
+  public resetSimulation(): void {
+    const fresh = structuredClone(this.initialState);
+    const now = nowIso();
+    this.voicebot = { ...fresh.voicebot, updatedAt: now };
+    this.car = { ...fresh.car, updatedAt: now };
+    this.grill = { ...fresh.grill, updatedAt: now };
+    this.voicebotCommandQueue = [];
+    this.carHeartbeatMs = Date.now();
+    clearSimulationData();
+    updateProjectStatus('voicebot', 'connected', 'Đang kết nối');
+    updateProjectStatus('car', 'connected', 'Đang kết nối');
+    updateProjectStatus('grill', 'off', 'Đang tắt');
+    this.emitSnapshot();
+  }
 
   public setBroadcaster(fn: BroadcastFn): void {
     this.broadcast = fn;
@@ -261,7 +289,32 @@ class StemEngine {
         // Recover simulated obstacle reading gradually when stopped
         if (this.car.obstacleDistanceCm < 65) {
           this.car.obstacleDistanceCm = Math.min(68, this.car.obstacleDistanceCm + 3);
+        } else {
+          // Nhiễu nhẹ của cảm biến siêu âm khi xe đứng yên
+          this.car.obstacleDistanceCm = 66 + Math.round(Math.sin(this.tickCount * 0.9) * 2);
         }
+      }
+
+      // Cập nhật trạng thái các Task phần cứng của xe theo dữ liệu thực tế
+      if (this.tickCount % 2 === 0) {
+        const m = this.car.motors;
+        const dirLabel = (d: string) => (d === 'forward' ? 'Quay tiến' : d === 'backward' ? 'Quay lùi' : 'Dừng');
+        updateTaskState('car_motor_left', {
+          enabled: m.leftSpeed > 0,
+          statusText: m.leftSpeed > 0 ? `${dirLabel(m.leftDir)} · ${m.leftSpeed}%` : 'Đang dừng',
+        });
+        updateTaskState('car_motor_right', {
+          enabled: m.rightSpeed > 0,
+          statusText: m.rightSpeed > 0 ? `${dirLabel(m.rightDir)} · ${m.rightSpeed}%` : 'Đang dừng',
+        });
+        const pct = Math.round(this.car.batteryPct);
+        updateTaskState('car_battery', {
+          enabled: true,
+          statusText: `${pct}% · ${pct <= 10 ? 'Pin yếu — đã khóa chạy' : pct <= 20 ? 'Sắp hết pin' : 'Ổn định'}`,
+        });
+        updateTaskState('car_sensors', {
+          statusText: `${this.car.obstacleDistanceCm} cm · ${this.car.obstacleDistanceCm < 15 ? 'Cảnh báo!' : 'An toàn'}`,
+        });
       }
 
       this.car.wifiRssi = -50 - (this.tickCount % 6);
@@ -282,12 +335,13 @@ class StemEngine {
       if (!this.grill.sensorHealthy && this.grill.heaterOn) {
         this.grill.heaterOn = false;
         this.grill.grillState = 'Đang tắt';
-        this.grill.safetyLockReason = 'Cảm biến nhiệt bị lỗi — Khóa bộ gia nhiệt an toàn.';
+        this.grill.safetyLockReason = 'Cảm biến nhiệt bị lỗi — Đã dừng phiên nướng và khóa chế độ tự động.';
         updateProjectStatus('grill', 'error', 'Lỗi cảm biến');
       } else if (this.grill.heaterOn && this.grill.sensorHealthy) {
         const diff = this.grill.targetTempC - this.grill.currentTempC;
         const delta = diff > 0 ? Math.min(4.8, Math.max(0.6, diff * 0.08)) : Math.max(-1.4, diff * 0.05);
-        const fanPenalty = this.grill.fanOn ? -0.45 : 0;
+        // Quạt hút khói kéo theo một phần nhiệt ra ngoài
+        const fanPenalty = this.grill.fanOn ? -0.45 * (this.grill.fanSpeed / 100) : 0;
         this.grill.currentTempC = Number(Math.max(25, this.grill.currentTempC + delta + fanPenalty).toFixed(1));
 
         if (this.grill.currentTempC >= this.grill.targetTempC - 4) {
@@ -296,8 +350,8 @@ class StemEngine {
           this.grill.grillState = 'Đang làm nóng';
         }
       } else {
-        // Cooling curve toward ambient 30°C
-        const coolRate = this.grill.fanOn ? 2.6 : 0.7;
+        // Than tàn dần, nhiệt độ giảm về nhiệt độ môi trường 30°C
+        const coolRate = this.grill.fanOn ? 0.7 + 1.9 * (this.grill.fanSpeed / 100) : 0.7;
         if (this.grill.currentTempC > 30) {
           this.grill.currentTempC = Number(Math.max(30, this.grill.currentTempC - coolRate).toFixed(1));
         }
@@ -311,10 +365,12 @@ class StemEngine {
         this.grill.overheatAlert = true;
         this.grill.alarmActive = true;
         this.grill.grillState = 'Đang tắt';
-        this.grill.safetyLockReason = `Quá nhiệt (${this.grill.currentTempC}°C >= ${this.grill.maxTempLimitC}°C). Đã tự ngắt gia nhiệt và bật quạt làm mát tối đa.`;
+        this.grill.rotisserieOn = false;
+        this.grill.safetyLockReason = `Quá nhiệt (${this.grill.currentTempC}°C >= ${this.grill.maxTempLimitC}°C). Đã dừng phiên nướng, dừng động cơ quay và bật quạt hút khói tối đa.`;
         updateProjectStatus('grill', 'error', 'Cảnh báo quá nhiệt');
-        updateTaskState('grill_heater', { enabled: false, statusText: 'Ngắt khẩn cấp' });
-        updateTaskState('grill_fan', { enabled: true, statusText: 'Làm mát khẩn 100%' });
+        updateTaskState('grill_rotisserie', { enabled: false, statusText: 'Đã dừng (quá nhiệt)' });
+        updateTaskState('grill_fan', { enabled: true, statusText: 'Hút khói tối đa 100%' });
+        updateTaskState('grill_alert', { enabled: true, statusText: 'ĐANG CẢNH BÁO quá nhiệt' });
         addNotification({
           projectId: 'grill',
           severity: 'danger',
@@ -324,7 +380,31 @@ class StemEngine {
       }
 
       // Countdown timer tick
-      if (this.grill.timerEnabled && this.grill.heaterOn && this.grill.timerRemainingSec > 0) {
+      // Quạt hút khói tự động: chạy theo nhiệt độ khi đang có phiên nướng hoặc bếp còn nóng
+      if (this.grill.fanAuto && !this.grill.overheatAlert) {
+        const hot = this.grill.heaterOn || this.grill.currentTempC >= 60;
+        const autoSpeed = Math.round(Math.min(100, Math.max(30, 30 + (this.grill.currentTempC - 60) * 0.35)));
+        if (hot && (!this.grill.fanOn || Math.abs(this.grill.fanSpeed - autoSpeed) >= 5)) {
+          this.grill.fanOn = true;
+          this.grill.fanSpeed = autoSpeed;
+          updateTaskState('grill_fan', { enabled: true, statusText: `Tự động · ${autoSpeed}%` });
+        } else if (!hot && this.grill.fanOn) {
+          this.grill.fanOn = false;
+          updateTaskState('grill_fan', { enabled: false, statusText: 'Tự động · Đã dừng' });
+        }
+      }
+
+      if (this.grill.rotisserieOn) {
+        this.grill.rotisserieRunSec += 1;
+        if (this.tickCount % 5 === 0) {
+          updateTaskState('grill_rotisserie', {
+            enabled: true,
+            statusText: `${this.grill.rotisserieSpeedRpm} vòng/phút · ${this.grill.rotisserieDirection === 'cw' ? 'Thuận' : 'Ngược'} · ${formatSeconds(this.grill.rotisserieRunSec)}`,
+          });
+        }
+      }
+
+      if (this.grill.timerEnabled && !this.grill.timerPaused && this.grill.timerRemainingSec > 0) {
         this.grill.timerRemainingSec -= 1;
         updateTaskState('grill_timer', {
           enabled: true,
@@ -338,14 +418,13 @@ class StemEngine {
           this.grill.grillState = 'Đã hoàn thành';
           this.grill.alarmActive = true;
           updateProjectStatus('grill', 'connected', 'Đã hoàn thành');
-          updateTaskState('grill_heater', { enabled: false, statusText: 'Đã tắt (Hết giờ)' });
-          updateTaskState('grill_rotisserie', { enabled: false, statusText: 'Đang tắt' });
+          updateTaskState('grill_rotisserie', { enabled: false, statusText: 'Đã dừng' });
           updateTaskState('grill_timer', { enabled: false, statusText: '00:00 · Hoàn tất' });
           addNotification({
             projectId: 'grill',
             severity: 'info',
             title: 'Bếp nướng đã hoàn thành thời gian hẹn giờ',
-            message: 'Bộ gia nhiệt đã tự ngắt an toàn khi hết thời gian nướng.',
+            message: 'Hết thời gian nướng: đã dừng phiên nướng và động cơ quay, phát chuông báo.',
           });
         }
       }
@@ -527,7 +606,7 @@ class StemEngine {
           this.grill.heaterOn = false;
           this.grill.powerLossBlocked = true;
           this.grill.grillState = 'Đang tắt';
-          this.grill.safetyLockReason = 'Mất kết nối/nguồn — Đã ngắt gia nhiệt và khóa tự bật lại.';
+          this.grill.safetyLockReason = 'Mất kết nối/nguồn — Đã dừng phiên nướng, động cơ quay và khóa không tự chạy lại.';
         }
         updateDeviceRuntime('ESP32-GRILL-01', { online });
         updateProjectStatus('grill', online ? 'off' : 'error', online ? 'Đang tắt' : 'Mất kết nối');
@@ -573,7 +652,7 @@ class StemEngine {
           const vol = Math.min(100, Math.max(0, Math.round(Number(value.volume ?? 75))));
           this.voicebot.volume = vol;
           summary = `Âm lượng ${vol}%`;
-          updateTaskState('vb_speaker', { statusText: `Âm lượng ${vol}%` });
+          updateTaskState('vb_volume', { statusText: `Âm lượng ${vol}%` });
           break;
         }
         case 'set_backlight': {
@@ -691,6 +770,7 @@ class StemEngine {
           this.carHeartbeatMs = Date.now();
           this.car.autoStopReason = null;
           this.car.collisionAlert = false;
+          updateTaskState('car_estop', { enabled: true, statusText: 'Sẵn sàng' });
           this.car.speed = speed;
           this.car.direction = dir;
           this.car.movingState = dir === 'idle' ? 'Đang dừng' : 'Đang chạy';
@@ -716,7 +796,9 @@ class StemEngine {
           break;
         }
         case 'emergency_stop': {
+          this.car.speed = 0;
           this.forceStopCar('Người dùng đã kích hoạt DỪNG KHẨN CẤP.');
+          updateTaskState('car_estop', { enabled: true, statusText: 'Đã kích hoạt — Xe đã dừng' });
           addNotification({
             projectId: 'car',
             severity: 'warning',
@@ -814,10 +896,10 @@ class StemEngine {
       switch (action) {
         case 'start_grill': {
           if (!this.grill.sensorHealthy) {
-            throw new Error('Cảm biến nhiệt đang lỗi — Khóa không cho phép bật bộ gia nhiệt.');
+            throw new Error('Cảm biến nhiệt đang lỗi — Không cho phép bắt đầu phiên nướng hoặc chạy chế độ tự động.');
           }
           if (!confirmDangerous) {
-            throw new Error('Bắt buộc xác nhận an toàn trước khi bật gia nhiệt từ xa.');
+            throw new Error('Bắt buộc xác nhận an toàn trước khi kích hoạt bếp từ xa.');
           }
           if (value.targetTempC !== undefined) {
             const reqT = Math.min(this.grill.maxTempLimitC, Math.max(40, Number(value.targetTempC)));
@@ -831,63 +913,120 @@ class StemEngine {
           this.grill.fanOn = true;
           this.grill.grillState = this.grill.currentTempC >= this.grill.targetTempC - 4 ? 'Đang nướng' : 'Đang làm nóng';
           updateProjectStatus('grill', 'connected', 'Đang kết nối');
-          updateTaskState('grill_heater', { enabled: true, statusText: `Gia nhiệt -> ${this.grill.targetTempC}°C` });
-          updateTaskState('grill_fan', { enabled: true, statusText: `Đang chạy (${this.grill.fanSpeed}%)` });
+          updateTaskState('grill_fan', { enabled: true, statusText: `${this.grill.fanAuto ? 'Tự động · ' : ''}${this.grill.fanSpeed}%` });
           break;
         }
         case 'pause_grill': {
           this.grill.heaterOn = false;
           this.grill.grillState = 'Đang tắt';
-          updateTaskState('grill_heater', { enabled: false, statusText: 'Tạm dừng' });
           break;
         }
         case 'stop_grill': {
           this.grill.heaterOn = false;
           this.grill.rotisserieOn = false;
           this.grill.timerEnabled = false;
+          this.grill.timerPaused = false;
           this.grill.alarmActive = false;
           this.grill.grillState = 'Đang tắt';
           updateProjectStatus('grill', 'off', 'Đang tắt');
-          updateTaskState('grill_heater', { enabled: false, statusText: 'Đang tắt' });
-          updateTaskState('grill_rotisserie', { enabled: false, statusText: 'Đang tắt' });
+          updateTaskState('grill_rotisserie', { enabled: false, statusText: 'Đã dừng' });
+          updateTaskState('grill_timer', { enabled: false, statusText: `${formatSeconds(this.grill.timerRemainingSec)} · Chờ` });
           break;
         }
         case 'emergency_stop': {
           this.grill.heaterOn = false;
           this.grill.rotisserieOn = false;
           this.grill.timerEnabled = false;
+          this.grill.timerPaused = false;
+          // Bếp than vẫn còn nóng/khói: giữ quạt hút khói chạy tối đa là phương án an toàn hơn tắt quạt.
           this.grill.fanOn = true;
           this.grill.fanSpeed = 100;
           this.grill.grillState = 'Đang tắt';
-          this.grill.safetyLockReason = 'Đã kích hoạt DỪNG KHẨN CẤP bếp nướng.';
+          this.grill.safetyLockReason = 'Đã kích hoạt DỪNG KHẨN CẤP: dừng động cơ quay và bộ điều khiển. Quạt hút khói giữ chạy để thoát khói an toàn.';
           updateProjectStatus('grill', 'warning', 'Dừng khẩn cấp');
-          updateTaskState('grill_heater', { enabled: false, statusText: 'Ngắt khẩn cấp' });
-          updateTaskState('grill_fan', { enabled: true, statusText: 'Làm mát 100%' });
+          updateTaskState('grill_rotisserie', { enabled: false, statusText: 'Đã dừng khẩn cấp' });
+          updateTaskState('grill_fan', { enabled: true, statusText: 'Hút khói 100% (an toàn)' });
+          updateTaskState('grill_timer', { enabled: false, statusText: 'Đã hủy' });
+          updateTaskState('grill_estop', { enabled: true, statusText: 'Đã kích hoạt' });
           addNotification({
             projectId: 'grill',
             severity: 'danger',
             title: 'Dừng khẩn cấp Bếp nướng thông minh',
-            message: 'Đã ngắt bộ gia nhiệt và động cơ quay, bật quạt làm mát 100%.',
+            message: 'Đã dừng động cơ quay và bộ điều khiển. Quạt hút khói giữ chạy 100% để thoát khói an toàn.',
           });
           break;
         }
         case 'toggle_fan': {
-          this.grill.fanOn = Boolean(value.on);
+          if (value.on !== undefined) this.grill.fanOn = Boolean(value.on);
           if (value.speed !== undefined) {
-            this.grill.fanSpeed = Math.min(100, Math.max(20, Number(value.speed)));
+            const sp = Math.min(100, Math.max(0, Math.round(Number(value.speed))));
+            this.grill.fanSpeed = sp;
+            if (sp === 0) this.grill.fanOn = false;
+            else if (value.on === undefined) this.grill.fanOn = true;
           }
+          // Điều khiển tay sẽ tắt chế độ hút khói tự động
+          this.grill.fanAuto = false;
           updateTaskState('grill_fan', {
             enabled: this.grill.fanOn,
-            statusText: this.grill.fanOn ? `Đang chạy (${this.grill.fanSpeed}%)` : 'Đang tắt',
+            statusText: this.grill.fanOn ? `Đang chạy (${this.grill.fanSpeed}%)` : 'Đã dừng',
           });
+          break;
+        }
+        case 'set_fan_auto': {
+          const auto = Boolean(value.auto);
+          if (auto && !this.grill.sensorHealthy) {
+            throw new Error('Cảm biến nhiệt đang lỗi — Không cho phép chạy chế độ hút khói tự động.');
+          }
+          this.grill.fanAuto = auto;
+          updateTaskState('grill_fan', { enabled: this.grill.fanOn, statusText: auto ? 'Tự động' : 'Thủ công' });
           break;
         }
         case 'toggle_rotisserie': {
           this.grill.rotisserieOn = Boolean(value.on);
+          if (value.speedRpm !== undefined) {
+            this.grill.rotisserieSpeedRpm = Math.min(10, Math.max(1, Math.round(Number(value.speedRpm))));
+          }
+          if (value.direction === 'cw' || value.direction === 'ccw') {
+            this.grill.rotisserieDirection = value.direction;
+          }
           updateTaskState('grill_rotisserie', {
             enabled: this.grill.rotisserieOn,
-            statusText: this.grill.rotisserieOn ? 'Đang quay đều' : 'Đang tắt',
+            statusText: this.grill.rotisserieOn
+              ? `${this.grill.rotisserieSpeedRpm} vòng/phút · ${this.grill.rotisserieDirection === 'cw' ? 'Thuận' : 'Ngược'}`
+              : 'Tạm dừng',
           });
+          break;
+        }
+        case 'set_rotisserie': {
+          if (value.speedRpm !== undefined) {
+            this.grill.rotisserieSpeedRpm = Math.min(10, Math.max(1, Math.round(Number(value.speedRpm))));
+          }
+          if (value.direction === 'cw' || value.direction === 'ccw') {
+            this.grill.rotisserieDirection = value.direction;
+          }
+          updateTaskState('grill_rotisserie', {
+            enabled: this.grill.rotisserieOn,
+            statusText: `${this.grill.rotisserieSpeedRpm} vòng/phút · ${this.grill.rotisserieDirection === 'cw' ? 'Thuận' : 'Ngược'}${this.grill.rotisserieOn ? '' : ' · Tạm dừng'}`,
+          });
+          break;
+        }
+        case 'timer_pause': {
+          if (!this.grill.timerEnabled) throw new Error('Hẹn giờ chưa được bắt đầu.');
+          this.grill.timerPaused = true;
+          updateTaskState('grill_timer', { enabled: true, statusText: `${formatSeconds(this.grill.timerRemainingSec)} · Tạm dừng` });
+          break;
+        }
+        case 'timer_resume': {
+          if (!this.grill.timerEnabled) throw new Error('Hẹn giờ chưa được bắt đầu.');
+          this.grill.timerPaused = false;
+          updateTaskState('grill_timer', { enabled: true, statusText: `${formatSeconds(this.grill.timerRemainingSec)} · Đang đếm` });
+          break;
+        }
+        case 'timer_cancel': {
+          this.grill.timerEnabled = false;
+          this.grill.timerPaused = false;
+          this.grill.timerRemainingSec = this.grill.timerTotalSec;
+          updateTaskState('grill_timer', { enabled: false, statusText: `${formatSeconds(this.grill.timerTotalSec)} · Đã hủy` });
           break;
         }
         case 'set_target_temp': {
@@ -919,6 +1058,7 @@ class StemEngine {
           this.grill.timerTotalSec = sec;
           this.grill.timerRemainingSec = sec;
           this.grill.timerEnabled = value.enabled !== undefined ? Boolean(value.enabled) : true;
+          this.grill.timerPaused = false;
           this.grill.alarmActive = false;
           updateTaskState('grill_timer', {
             enabled: this.grill.timerEnabled,
@@ -928,13 +1068,13 @@ class StemEngine {
         }
         case 'select_preset': {
           const preset = String(value.preset || 'custom') as GrillPreset;
-          const presetMap: Record<GrillPreset, { temp: number; sec: number; rotisserie: boolean }> = {
-            custom: { temp: this.grill.targetTempC, sec: this.grill.timerTotalSec, rotisserie: this.grill.rotisserieOn },
-            meat: { temp: 210, sec: 900, rotisserie: false },
-            chicken: { temp: 195, sec: 1500, rotisserie: true },
-            fish: { temp: 175, sec: 720, rotisserie: false },
-            veggies: { temp: 160, sec: 480, rotisserie: false },
-            keep_warm: { temp: 70, sec: 1800, rotisserie: false },
+          const presetMap: Record<GrillPreset, { temp: number; sec: number; rotisserie: boolean; fan: number; rpm: number }> = {
+            custom: { temp: this.grill.targetTempC, sec: this.grill.timerTotalSec, rotisserie: this.grill.rotisserieOn, fan: this.grill.fanSpeed, rpm: this.grill.rotisserieSpeedRpm },
+            meat: { temp: 210, sec: 900, rotisserie: true, fan: 70, rpm: 4 },
+            chicken: { temp: 195, sec: 1500, rotisserie: true, fan: 60, rpm: 3 },
+            fish: { temp: 175, sec: 720, rotisserie: false, fan: 50, rpm: 2 },
+            veggies: { temp: 160, sec: 480, rotisserie: true, fan: 40, rpm: 5 },
+            keep_warm: { temp: 70, sec: 1800, rotisserie: false, fan: 30, rpm: 1 },
           };
           const cfg = presetMap[preset] || presetMap.custom;
           this.grill.presetMode = preset;
@@ -942,10 +1082,15 @@ class StemEngine {
           this.grill.timerTotalSec = cfg.sec;
           this.grill.timerRemainingSec = cfg.sec;
           this.grill.rotisserieOn = cfg.rotisserie;
+          this.grill.rotisserieSpeedRpm = cfg.rpm;
+          this.grill.fanSpeed = cfg.fan;
+          this.grill.timerEnabled = false;
+          this.grill.timerPaused = false;
           updateTaskState('grill_rotisserie', {
             enabled: cfg.rotisserie,
-            statusText: cfg.rotisserie ? 'Đang quay đều' : 'Đang tắt',
+            statusText: cfg.rotisserie ? `${cfg.rpm} vòng/phút` : 'Tạm dừng',
           });
+          updateTaskState('grill_timer', { enabled: false, statusText: `${formatSeconds(cfg.sec)} · Chờ` });
           break;
         }
         case 'toggle_sensor_fault': {
@@ -954,13 +1099,14 @@ class StemEngine {
           if (!healthy) {
             this.grill.heaterOn = false;
             this.grill.grillState = 'Đang tắt';
-            this.grill.safetyLockReason = 'Cảm biến nhiệt lỗi — Khóa gia nhiệt bắt buộc.';
+            this.grill.fanAuto = false;
+            this.grill.safetyLockReason = 'Cảm biến nhiệt lỗi — Đã dừng phiên nướng và khóa chế độ tự động.';
             updateProjectStatus('grill', 'error', 'Lỗi cảm biến');
             addNotification({
               projectId: 'grill',
               severity: 'danger',
               title: 'Lỗi cảm biến nhiệt Bếp nướng',
-              message: 'Phát hiện tín hiệu cảm biến K-Type bất thường. Đã khóa bộ gia nhiệt.',
+              message: 'Phát hiện tín hiệu cảm biến K-Type bất thường. Đã dừng phiên nướng và khóa chế độ tự động.',
             });
           } else {
             this.grill.safetyLockReason = null;
@@ -973,6 +1119,8 @@ class StemEngine {
           this.grill.alarmActive = false;
           this.grill.overheatAlert = false;
           this.grill.safetyLockReason = null;
+          updateTaskState('grill_alert', { enabled: true, statusText: `Đang giám sát (<${this.grill.maxTempLimitC}°C)` });
+          updateTaskState('grill_estop', { enabled: true, statusText: 'Sẵn sàng' });
           updateProjectStatus('grill', this.grill.heaterOn ? 'connected' : 'off', this.grill.heaterOn ? 'Đang kết nối' : 'Đang tắt');
           break;
         }

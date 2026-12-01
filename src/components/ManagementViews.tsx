@@ -5,9 +5,11 @@ import {
   CheckCircle2,
   Cpu,
   Download,
+  Filter,
   History,
   Lock,
   Radio,
+  RotateCcw,
   Shield,
   Smartphone,
   UserPlus,
@@ -16,6 +18,7 @@ import {
 } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../lib/api';
+import { actionLabel, deviceLabel, PROJECT_LABELS, taskLabel } from '../lib/labels';
 import type {
   CommandLog,
   PermissionRecord,
@@ -304,40 +307,108 @@ export const SensorsTelemetryView: React.FC<{ snapshot: RealtimeSnapshot }> = ({
   );
 };
 
-export const CommandHistoryView: React.FC<{ snapshot: RealtimeSnapshot }> = ({ snapshot }) => {
+type TimeRange = 'all' | '1h' | '24h' | '7d';
+type AckFilter = 'all' | 'Hoàn thành' | 'Thất bại' | 'Đang xử lý';
+
+const TIME_RANGE_MS: Record<Exclude<TimeRange, 'all'>, number> = {
+  '1h': 60 * 60 * 1000,
+  '24h': 24 * 60 * 60 * 1000,
+  '7d': 7 * 24 * 60 * 60 * 1000,
+};
+
+function ackClass(status: CommandLog['ackStatus']): string {
+  if (status === 'Hoàn thành') return 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900';
+  if (status === 'Thất bại') return 'text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900';
+  return 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900';
+}
+
+function formatValue(valueJson: string): string {
+  try {
+    const obj = JSON.parse(valueJson) as Record<string, unknown>;
+    const entries = Object.entries(obj);
+    if (entries.length === 0) return '—';
+    return entries.map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(', ');
+  } catch {
+    return valueJson;
+  }
+}
+
+const filterSelectClass =
+  'h-10 w-full px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2A] text-sm';
+
+export const CommandHistoryView: React.FC<{
+  snapshot: RealtimeSnapshot;
+  canReset?: boolean;
+  onResetSimulation?: () => void;
+}> = ({ snapshot, canReset = false, onResetSimulation }) => {
   const [filterProj, setFilterProj] = useState<'all' | ProjectId>('all');
+  const [filterDevice, setFilterDevice] = useState<string>('all');
+  const [filterAck, setFilterAck] = useState<AckFilter>('all');
+  const [filterTime, setFilterTime] = useState<TimeRange>('all');
   const [logs, setLogs] = useState<CommandLog[]>(snapshot.recentCommands);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const q = filterProj === 'all' ? '' : `?projectId=${filterProj}`;
+    const q = filterProj === 'all' ? '?limit=500' : `?limit=500&projectId=${filterProj}`;
     apiFetch<{ logs: CommandLog[] }>(`/api/history${q}`)
       .then((res) => setLogs(res.logs))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, [filterProj, snapshot.recentCommands]);
 
+  const deviceOptions = Array.from(new Set(logs.map((l) => l.deviceId))).sort();
+
+  const filtered = logs.filter((l) => {
+    if (filterDevice !== 'all' && l.deviceId !== filterDevice) return false;
+    if (filterAck === 'Hoàn thành' && l.ackStatus !== 'Hoàn thành') return false;
+    if (filterAck === 'Thất bại' && l.ackStatus !== 'Thất bại') return false;
+    if (filterAck === 'Đang xử lý' && (l.ackStatus === 'Hoàn thành' || l.ackStatus === 'Thất bại')) return false;
+    if (filterTime !== 'all' && Date.now() - new Date(l.createdAt).getTime() > TIME_RANGE_MS[filterTime]) return false;
+    return true;
+  });
+
+  const hasFilter = filterProj !== 'all' || filterDevice !== 'all' || filterAck !== 'all' || filterTime !== 'all';
+
+  function clearFilters() {
+    setFilterProj('all');
+    setFilterDevice('all');
+    setFilterAck('all');
+    setFilterTime('all');
+  }
+
   function exportCsv() {
-    const header = 'commandId,projectId,taskId,deviceId,action,value,user,ackStatus,mqttTopic,createdAt';
-    const rows = logs.map((l) =>
+    const header = 'Thời gian,Mã lệnh,Dự án,Task,Thiết bị,Lệnh,Tham số,Người thực hiện,Kết quả,Lỗi,MQTT topic';
+    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const rows = filtered.map((l) =>
       [
+        esc(new Date(l.createdAt).toLocaleString('vi-VN')),
         l.commandId,
-        l.projectId,
-        l.taskId,
-        l.deviceId,
-        l.action,
-        `"${l.valueJson.replace(/"/g, '""')}"`,
-        `"${l.userName}"`,
-        l.ackStatus,
+        esc(PROJECT_LABELS[l.projectId] ?? l.projectId),
+        esc(taskLabel(l.taskId)),
+        esc(deviceLabel(l.deviceId)),
+        esc(actionLabel(l.action)),
+        esc(formatValue(l.valueJson)),
+        esc(l.userName),
+        esc(l.ackStatus),
+        esc(l.errorMessage ?? ''),
         l.mqttTopic,
-        l.createdAt,
       ].join(',')
     );
-    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+    // BOM để Excel hiển thị đúng tiếng Việt
+    const blob = new Blob(['﻿' + [header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `tp-stem-history-${Date.now()}.csv`;
+    a.download = `tp-stem-lich-su-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  function handleReset() {
+    if (!onResetSimulation) return;
+    if (window.confirm('Reset dữ liệu mô phỏng? Toàn bộ lịch sử lệnh, cảnh báo và trạng thái thiết bị mô phỏng sẽ trở về mặc định.')) {
+      onResetSimulation();
+    }
   }
 
   return (
@@ -345,90 +416,168 @@ export const CommandHistoryView: React.FC<{ snapshot: RealtimeSnapshot }> = ({ s
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <History className="w-6 h-6 text-[#0F62FE]" /> Lịch sử hoạt động & Lệnh điều khiển
+            <History className="w-6 h-6 text-[#0F62FE]" /> Lịch sử hoạt động
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Theo dõi vòng đời xác nhận lệnh (Đã nhận lệnh → Đang thực hiện → Hoàn thành / Thất bại).
+            Mọi lệnh điều khiển được ghi lại theo vòng đời: Đã nhận lệnh → Đang thực hiện → Hoàn thành / Thất bại.
           </p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <select
-            value={filterProj}
-            onChange={(e) => setFilterProj(e.target.value as 'all' | ProjectId)}
-            className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2A] text-sm"
-          >
-            <option value="all">Tất cả dự án</option>
-            <option value="voicebot">Voice Bot AI</option>
-            <option value="car">Xe STEM</option>
-            <option value="grill">Bếp nướng thông minh</option>
-          </select>
+        <div className="flex flex-wrap items-center gap-2">
+          {canReset && onResetSimulation && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="h-10 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2A] text-sm font-semibold flex items-center gap-1.5 hover:border-amber-500 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" /> Reset dữ liệu mô phỏng
+            </button>
+          )}
           <button
             type="button"
             onClick={exportCsv}
-            className="h-10 px-3.5 rounded-lg bg-[#0F62FE] text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
+            disabled={filtered.length === 0}
+            className="h-10 px-3.5 rounded-lg bg-[#0F62FE] hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-4 h-4" /> Xuất CSV
           </button>
         </div>
       </div>
 
-      <div className="bg-white dark:bg-[#131C2A] border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-[#0B111A] border-b border-slate-200 dark:border-slate-800 text-slate-500 uppercase">
-              <tr>
-                <th className="px-4 py-3">Thời gian</th>
-                <th className="px-4 py-3">Mã lệnh</th>
-                <th className="px-4 py-3">Dự án / Task</th>
-                <th className="px-4 py-3">Hành động & Tham số</th>
-                <th className="px-4 py-3">Người thực hiện</th>
-                <th className="px-4 py-3">Trạng thái ACK</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {logs.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                    Chưa có lệnh điều khiển nào được ghi nhận.
-                  </td>
-                </tr>
-              )}
-              {logs.map((l) => (
-                <tr key={l.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                  <td className="px-4 py-3 font-mono whitespace-nowrap">
-                    {new Date(l.createdAt).toLocaleString('vi-VN')}
-                  </td>
-                  <td className="px-4 py-3 font-mono font-semibold">{l.commandId}</td>
-                  <td className="px-4 py-3">
-                    <div className="font-semibold">{l.projectId}</div>
-                    <div className="text-slate-400 font-mono">{l.taskId}</div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="font-semibold">{l.action}</div>
-                    <div className="font-mono text-[11px] text-slate-500 truncate max-w-[260px]">{l.valueJson}</div>
-                  </td>
-                  <td className="px-4 py-3">{l.userName}</td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`font-semibold ${
-                        l.ackStatus === 'Hoàn thành'
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : l.ackStatus === 'Thất bại'
-                          ? 'text-red-600'
-                          : 'text-amber-600'
-                      }`}
-                    >
-                      {l.ackStatus}
-                    </span>
-                    {l.errorMessage && <div className="text-[11px] text-red-500">{l.errorMessage}</div>}
-                  </td>
-                </tr>
+      <div className="p-4 rounded-2xl bg-white dark:bg-[#131C2A] border border-slate-200/80 dark:border-slate-800">
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-sm font-semibold flex items-center gap-1.5">
+            <Filter className="w-4 h-4 text-slate-400" /> Bộ lọc
+          </span>
+          {hasFilter && (
+            <button type="button" onClick={clearFilters} className="text-xs font-semibold text-[#0F62FE] dark:text-blue-400 hover:underline cursor-pointer">
+              Xóa bộ lọc
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <label className="text-xs text-slate-500 space-y-1">
+            <span>Dự án</span>
+            <select value={filterProj} onChange={(e) => { setFilterProj(e.target.value as 'all' | ProjectId); setFilterDevice('all'); }} className={filterSelectClass}>
+              <option value="all">Tất cả dự án</option>
+              <option value="voicebot">Voice Bot AI</option>
+              <option value="car">Xe STEM</option>
+              <option value="grill">Bếp nướng thông minh</option>
+            </select>
+          </label>
+          <label className="text-xs text-slate-500 space-y-1">
+            <span>Thiết bị</span>
+            <select value={filterDevice} onChange={(e) => setFilterDevice(e.target.value)} className={filterSelectClass}>
+              <option value="all">Tất cả thiết bị</option>
+              {deviceOptions.map((d) => (
+                <option key={d} value={d}>{deviceLabel(d)}</option>
               ))}
-            </tbody>
-          </table>
+            </select>
+          </label>
+          <label className="text-xs text-slate-500 space-y-1">
+            <span>Trạng thái</span>
+            <select value={filterAck} onChange={(e) => setFilterAck(e.target.value as AckFilter)} className={filterSelectClass}>
+              <option value="all">Tất cả trạng thái</option>
+              <option value="Hoàn thành">Hoàn thành</option>
+              <option value="Thất bại">Thất bại</option>
+              <option value="Đang xử lý">Đang xử lý</option>
+            </select>
+          </label>
+          <label className="text-xs text-slate-500 space-y-1">
+            <span>Khoảng thời gian</span>
+            <select value={filterTime} onChange={(e) => setFilterTime(e.target.value as TimeRange)} className={filterSelectClass}>
+              <option value="all">Toàn bộ</option>
+              <option value="1h">1 giờ qua</option>
+              <option value="24h">24 giờ qua</option>
+              <option value="7d">7 ngày qua</option>
+            </select>
+          </label>
+        </div>
+        <div className="mt-3 text-xs text-slate-500">
+          Đang hiển thị <span className="font-semibold text-slate-700 dark:text-slate-200">{filtered.length}</span> / {logs.length} lệnh
         </div>
       </div>
+
+      {loading ? (
+        <div className="space-y-2">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="skeleton h-14 rounded-xl" />
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="p-10 text-center rounded-2xl bg-white dark:bg-[#131C2A] border border-slate-200/80 dark:border-slate-800 text-sm text-slate-500">
+          {hasFilter ? 'Không có lệnh nào khớp với bộ lọc.' : 'Chưa có lệnh điều khiển nào được ghi nhận. Hãy mở một dự án và thử điều khiển thiết bị.'}
+        </div>
+      ) : (
+        <>
+          {/* Máy tính: dạng bảng */}
+          <div className="hidden md:block bg-white dark:bg-[#131C2A] border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-[#0B111A] border-b border-slate-200 dark:border-slate-800 text-slate-500 uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Thời gian</th>
+                    <th className="px-4 py-3">Dự án / Task</th>
+                    <th className="px-4 py-3">Thiết bị</th>
+                    <th className="px-4 py-3">Lệnh đã thực hiện</th>
+                    <th className="px-4 py-3">Người thực hiện</th>
+                    <th className="px-4 py-3">Kết quả</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {filtered.map((l) => (
+                    <tr key={l.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 align-top">
+                      <td className="px-4 py-3 font-mono whitespace-nowrap">{new Date(l.createdAt).toLocaleString('vi-VN')}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold">{PROJECT_LABELS[l.projectId] ?? l.projectId}</div>
+                        <div className="text-slate-500">{taskLabel(l.taskId)}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium">{deviceLabel(l.deviceId)}</div>
+                        <div className="font-mono text-[11px] text-slate-400">{l.deviceId}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold">{actionLabel(l.action)}</div>
+                        <div className="font-mono text-[11px] text-slate-500 truncate max-w-[260px]" title={l.valueJson}>{formatValue(l.valueJson)}</div>
+                      </td>
+                      <td className="px-4 py-3">{l.userName}</td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex px-2 py-0.5 rounded-md border font-semibold ${ackClass(l.ackStatus)}`}>{l.ackStatus}</span>
+                        {l.errorMessage && <div className="mt-1 text-[11px] text-red-600 dark:text-red-400 max-w-[220px]">{l.errorMessage}</div>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Điện thoại: dạng thẻ */}
+          <div className="md:hidden space-y-3">
+            {filtered.map((l) => (
+              <div key={l.id} className="p-4 rounded-xl bg-white dark:bg-[#131C2A] border border-slate-200/80 dark:border-slate-800">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">{actionLabel(l.action)}</div>
+                    <div className="text-xs text-slate-500">{PROJECT_LABELS[l.projectId] ?? l.projectId} · {taskLabel(l.taskId)}</div>
+                  </div>
+                  <span className={`shrink-0 inline-flex px-2 py-0.5 rounded-md border text-[11px] font-semibold ${ackClass(l.ackStatus)}`}>{l.ackStatus}</span>
+                </div>
+                <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                  <dt className="text-slate-500">Thời gian</dt>
+                  <dd className="font-mono text-right">{new Date(l.createdAt).toLocaleString('vi-VN')}</dd>
+                  <dt className="text-slate-500">Thiết bị</dt>
+                  <dd className="text-right">{deviceLabel(l.deviceId)}</dd>
+                  <dt className="text-slate-500">Người thực hiện</dt>
+                  <dd className="text-right">{l.userName}</dd>
+                  <dt className="text-slate-500">Tham số</dt>
+                  <dd className="font-mono text-right break-all">{formatValue(l.valueJson)}</dd>
+                </dl>
+                {l.errorMessage && <div className="mt-2 text-xs text-red-600 dark:text-red-400">Lỗi: {l.errorMessage}</div>}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 };
@@ -709,7 +858,8 @@ export const SettingsAccountView: React.FC<{
   onToggleDark: () => void;
   installPrompt: { prompt: () => Promise<void> } | null;
   onLogout: () => void;
-}> = ({ user, darkMode, onToggleDark, installPrompt, onLogout }) => {
+  onResetSimulation?: () => void;
+}> = ({ user, darkMode, onToggleDark, installPrompt, onLogout, onResetSimulation }) => {
   return (
     <div className="space-y-6 max-w-3xl">
       <div>
@@ -769,6 +919,30 @@ export const SettingsAccountView: React.FC<{
           )}
         </div>
       </div>
+
+      {onResetSimulation && user.role !== 'student' && (
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#131C2A] border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <RotateCcw className="w-5 h-5 text-amber-500 mt-0.5 shrink-0" />
+            <div>
+              <div className="text-sm font-semibold">Reset dữ liệu mô phỏng</div>
+              <div className="text-xs text-slate-500">
+                Đưa Voice Bot, Xe STEM và Bếp nướng về trạng thái mặc định, xóa lịch sử lệnh, số liệu cảm biến và cảnh báo.
+                Tài khoản, lịch học và hội thoại được giữ nguyên.
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm('Reset dữ liệu mô phỏng? Thao tác này không thể hoàn tác.')) onResetSimulation();
+            }}
+            className="h-10 px-4 shrink-0 rounded-xl border border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-sm font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/30 cursor-pointer"
+          >
+            Reset dữ liệu mô phỏng
+          </button>
+        </div>
+      )}
     </div>
   );
 };

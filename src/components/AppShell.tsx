@@ -23,6 +23,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { ROUTES } from '../lib/router';
 import type { NotificationItem, ProjectId, UserProfile } from '../types';
 
 export type NavSection =
@@ -97,6 +98,14 @@ export const AppShell: React.FC<AppShellProps> = ({
     { id: 'grill', nav: 'project_grill', label: 'Bếp nướng thông minh', icon: <Flame className="w-4 h-4" /> },
   ];
 
+  const topNavItems: Array<{ id: NavSection; label: string; icon: React.ReactNode }> = [
+    { id: 'home', label: 'Trang chủ', icon: <Home className="w-4 h-4" /> },
+    { id: 'projects', label: 'Dự án', icon: <FolderKanban className="w-4 h-4" /> },
+    { id: 'devices', label: 'Thiết bị', icon: <Cpu className="w-4 h-4" /> },
+    { id: 'history', label: 'Lịch sử', icon: <History className="w-4 h-4" /> },
+    { id: 'notifications', label: 'Thông báo', icon: <Bell className="w-4 h-4" /> },
+  ];
+
   const visibleSidebarItems = sidebarItems.filter((it) => !it.roles || it.roles.includes(user.role));
 
   return (
@@ -122,38 +131,52 @@ export const AppShell: React.FC<AppShellProps> = ({
               <Cpu className="w-5 h-5" />
             </div>
             <div className="truncate">
-              <div className="text-sm sm:text-base font-bold tracking-tight leading-tight">TP STEM Control</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
-                Quản lý & Điều khiển Thời gian thực
-              </div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#0F62FE] dark:text-blue-400 leading-tight hidden sm:block">TP STEM</div>
+              <div className="text-sm sm:text-base font-bold tracking-tight leading-tight">STEM Control</div>
             </div>
           </button>
         </div>
 
-        {/* Center: Search bar */}
-        <div className="hidden md:flex flex-1 max-w-md mx-4">
-          <div className="relative w-full">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                onSearchChange(e.target.value);
-                if (activeNav !== 'home' && activeNav !== 'projects') {
-                  onNavigate('home');
-                }
-              }}
-              placeholder="Tìm kiếm dự án STEM..."
-              className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111A] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F62FE]"
-            />
-          </div>
-        </div>
+        {/* Center: Điều hướng chính (máy tính) */}
+        <nav aria-label="Điều hướng chính" className="hidden lg:flex items-center gap-1 flex-1 justify-center">
+          {topNavItems.map((item) => {
+            const active =
+              activeNav === item.id ||
+              (item.id === 'projects' &&
+                (activeNav === 'project_voicebot' || activeNav === 'project_car' || activeNav === 'project_grill'));
+            return (
+              <a
+                key={item.id}
+                href={ROUTES[item.id]}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onNavigate(item.id);
+                }}
+                aria-current={active ? 'page' : undefined}
+                className={`relative h-9 px-3 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-colors ${
+                  active
+                    ? 'bg-blue-50 text-[#0F62FE] dark:bg-blue-950/40 dark:text-blue-300'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+                {item.id === 'notifications' && unreadCount > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </a>
+            );
+          })}
+        </nav>
 
         {/* Right: Status, Notifications, Dark Mode, Avatar */}
         <div className="flex items-center gap-2">
           {/* System Connection Status */}
           <div
-            className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium ${
+            className={`hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium ${
               wsConnected
                 ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
                 : 'border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300'

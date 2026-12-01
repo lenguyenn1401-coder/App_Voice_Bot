@@ -204,8 +204,16 @@ export interface SmartGrillState {
   heaterOn: boolean;
   fanOn: boolean;
   fanSpeed: number;
+  /** Quạt hút khói tự động điều chỉnh theo nhiệt độ/lượng khói */
+  fanAuto: boolean;
   rotisserieOn: boolean;
+  /** Tốc độ động cơ quay vỉ (vòng/phút) */
+  rotisserieSpeedRpm: number;
+  rotisserieDirection: 'cw' | 'ccw';
+  /** Tổng thời gian động cơ quay đã hoạt động (giây) */
+  rotisserieRunSec: number;
   timerEnabled: boolean;
+  timerPaused: boolean;
   timerTotalSec: number;
   timerRemainingSec: number;
   presetMode: GrillPreset;

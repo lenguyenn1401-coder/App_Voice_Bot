@@ -22,3 +22,40 @@
 .safe-pb {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
+
+/* Hiệu ứng chuyển trang nhẹ nhàng */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.page-in {
+  animation: page-in 220ms ease-out both;
+}
+
+/* Thông báo nổi */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.toast-in {
+  animation: toast-in 180ms ease-out both;
+}
+
+/* Khung xương khi tải dữ liệu */
+@keyframes skeleton-shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, #e2e8f0 0%, #f1f5f9 50%, #e2e8f0 100%);
+  background-size: 800px 100%;
+  animation: skeleton-shimmer 1.2s linear infinite;
+}
+.dark .skeleton {
+  background: linear-gradient(90deg, #1e293b 0%, #273449 50%, #1e293b 100%);
+  background-size: 800px 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-in, .toast-in, .skeleton { animation: none; }
+}

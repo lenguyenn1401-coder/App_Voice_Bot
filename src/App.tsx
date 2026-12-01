@@ -15,7 +15,10 @@ import { SmartGrillView } from './components/SmartGrillView';
 import { StemCarView } from './components/StemCarView';
 import { VoiceBotCalendarPanel } from './components/VoiceBotCalendarPanel';
 import { VoiceBotView } from './components/VoiceBotView';
+import { PageSkeleton, Toaster } from './components/Toaster';
 import { apiFetch, getAuthToken, setAuthToken } from './lib/api';
+import { useRoute } from './lib/router';
+import { toast } from './lib/toast';
 import type { PermissionRecord, RealtimeSnapshot, UserProfile } from './types';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -26,7 +29,8 @@ export function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [permissions, setPermissions] = useState<PermissionRecord[]>([]);
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [activeNav, setActiveNav] = useState<NavSection>('home');
+  const [activeNav, navigate] = useRoute();
+  const setActiveNav = (nav: NavSection) => navigate(nav);
   const [searchQuery, setSearchQuery] = useState('');
   const [snapshot, setSnapshot] = useState<RealtimeSnapshot | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
@@ -140,7 +144,18 @@ export function App() {
     setAuthToken(null);
     setUser(null);
     setSnapshot(null);
-    setActiveNav('home');
+    navigate('home', { replace: true });
+    toast.info('Đã đăng xuất', 'Hẹn gặp lại bạn tại TP STEM Control.');
+  }
+
+  async function handleResetSimulation() {
+    try {
+      const res = await apiFetch<{ snapshot: RealtimeSnapshot }>('/api/simulation/reset', { method: 'POST' });
+      setSnapshot(res.snapshot);
+      toast.success('Đã reset dữ liệu mô phỏng', 'Trạng thái thiết bị, lịch sử lệnh và cảnh báo đã về mặc định.');
+    } catch (err) {
+      toast.error('Không thể reset dữ liệu mô phỏng', err instanceof Error ? err.message : undefined);
+    }
   }
 
   async function handleMarkAllRead() {
@@ -155,27 +170,34 @@ export function App() {
 
   if (checkingAuth) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F4F6FA] dark:bg-[#0B111A] text-sm text-slate-500">
-        Đang tải hệ thống TP STEM Control...
+      <div className="min-h-screen bg-[#F4F6FA] dark:bg-[#0B111A] p-4 sm:p-6">
+        <div className="max-w-[1600px] mx-auto">
+          <PageSkeleton />
+        </div>
       </div>
     );
   }
 
   if (!user) {
     return (
+      <>
+      <Toaster />
       <LoginScreen
         darkMode={darkMode}
         onToggleDark={() => setDarkMode(!darkMode)}
         onSuccess={(u, perms) => {
           setUser(u);
           setPermissions(perms);
-          setActiveNav('home');
+          toast.success('Đăng nhập thành công', `Xin chào ${u.fullName}!`);
         }}
       />
+      </>
     );
   }
 
   return (
+    <>
+    <Toaster />
     <AppShell
       user={user}
       activeNav={activeNav}
@@ -190,9 +212,9 @@ export function App() {
       onLogout={handleLogout}
     >
       {!snapshot ? (
-        <div className="py-16 text-center text-sm text-slate-500">Đang đồng bộ trạng thái thiết bị...</div>
+        <PageSkeleton />
       ) : (
-        <>
+        <div key={activeNav} className="page-in">
           {activeNav === 'home' && (
             <HomeView
               snapshot={snapshot}
@@ -251,7 +273,13 @@ export function App() {
             <DevicesMqttView snapshot={snapshot} onSnapshotUpdate={setSnapshot} />
           )}
           {activeNav === 'sensors' && <SensorsTelemetryView snapshot={snapshot} />}
-          {activeNav === 'history' && <CommandHistoryView snapshot={snapshot} />}
+          {activeNav === 'history' && (
+            <CommandHistoryView
+              snapshot={snapshot}
+              canReset={user.role !== 'student'}
+              onResetSimulation={handleResetSimulation}
+            />
+          )}
           {activeNav === 'notifications' && (
             <NotificationsCenterView
               snapshot={snapshot}
@@ -269,11 +297,13 @@ export function App() {
               onToggleDark={() => setDarkMode(!darkMode)}
               installPrompt={installPrompt}
               onLogout={handleLogout}
+              onResetSimulation={handleResetSimulation}
             />
           )}
-        </>
+        </div>
       )}
     </AppShell>
+    </>
   );
 }
 

@@ -229,8 +229,8 @@ export function parseVoiceDeviceIntent(
         taskId: 'grill_fan',
         action: 'toggle_fan',
         value: { on: true, speed: 80 },
-        humanLabel: 'Bật quạt làm mát Bếp nướng (80%)',
-        reason: 'Điều khiển quạt đối lưu',
+        humanLabel: 'Bật quạt hút khói Bếp nướng (80%)',
+        reason: 'Điều khiển quạt hút khói',
       },
       requiresConfirmation: false,
     };
@@ -242,8 +242,8 @@ export function parseVoiceDeviceIntent(
         taskId: 'grill_fan',
         action: 'toggle_fan',
         value: { on: false },
-        humanLabel: 'Tắt quạt Bếp nướng',
-        reason: 'Điều khiển quạt đối lưu',
+        humanLabel: 'Tắt quạt hút khói Bếp nướng',
+        reason: 'Điều khiển quạt hút khói',
       },
       requiresConfirmation: false,
     };
@@ -265,8 +265,8 @@ export function parseVoiceDeviceIntent(
         taskId: 'grill_heater',
         action: 'start_grill',
         value: { targetTempC: requestedTemp, confirmDangerous: true },
-        humanLabel: `Bật bộ gia nhiệt Bếp nướng lên ${requestedTemp}°C`,
-        reason: 'Lệnh liên quan đến sinh nhiệt cao (bắt buộc xác nhận an toàn trước khi kích hoạt rơ-le gia nhiệt).',
+        humanLabel: `Bắt đầu phiên nướng than, mục tiêu ${requestedTemp}°C`,
+        reason: 'Lệnh kích hoạt bếp than từ xa (bắt buộc xác nhận an toàn trước khi thực hiện).',
       },
       requiresConfirmation: true,
     };
@@ -280,7 +280,7 @@ export function parseVoiceDeviceIntent(
         action: 'stop_grill',
         value: {},
         humanLabel: 'Tắt Bếp nướng thông minh',
-        reason: 'Ngắt gia nhiệt an toàn',
+        reason: 'Dừng phiên nướng an toàn',
       },
       requiresConfirmation: false,
     };
@@ -477,7 +477,7 @@ function buildFallbackReply(
       return `Cảm biến siêu âm HC-SR04 đo khoảng cách bằng sóng 40kHz. Hiện tại Xe STEM đo được ${car.obstacleDistanceCm} cm.`;
     }
     if (norm.includes('pid') || norm.includes('nhiet') || norm.includes('bep')) {
-      return `Bếp nướng thông minh đo nhiệt liên tục (${grill.currentTempC.toFixed(1)}°C) và tự ngắt rơ-le gia nhiệt nếu vượt ngưỡng ${grill.maxTempLimitC}°C.`;
+      return `Bếp nướng than thông minh đo nhiệt liên tục (${grill.currentTempC.toFixed(1)}°C), bật quạt hút khói và dừng phiên nướng nếu vượt ngưỡng ${grill.maxTempLimitC}°C.`;
     }
   }
 
