@@ -28,7 +28,6 @@ export const TASK_LABELS: Record<string, string> = {
   vb_ai_cmd: 'Xử lý câu hỏi AI',
   vb_tts: 'Phát giọng nói',
   vb_volume: 'Điều chỉnh âm lượng',
-  car_drive: 'Điều khiển động cơ',
   car_motor_left: 'Điều khiển động cơ trái',
   car_motor_right: 'Điều khiển động cơ phải',
   car_servo: 'Điều khiển servo',
