@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="TP STEM Control — nền tảng quản lý và điều khiển dự án STEM: Voice Bot AI, Xe STEM và Bếp nướng thông minh."
+    />
+    <meta name="theme-color" content="#07111f" />
+    <title>TP STEM Control — Công nghệ cho phòng lab STEM</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        --ink: #edf4ff;
+        --muted: #9aabc2;
+        --line: rgba(179, 205, 239, 0.13);
+        --panel: rgba(15, 29, 49, 0.78);
+        --blue: #59a5ff;
+        --mint: #65e0c1;
+      }
+
+      * { box-sizing: border-box; }
+
+      html { scroll-behavior: smooth; }
+
+      body {
+        margin: 0;
+        min-width: 320px;
+        color: var(--ink);
+        background:
+          radial-gradient(ellipse at 82% 5%, rgba(32, 113, 204, 0.22), transparent 34rem),
+          radial-gradient(ellipse at 8% 35%, rgba(29, 180, 151, 0.1), transparent 32rem),
+          #07111f;
+      }
+
+      a { color: inherit; text-decoration: none; }
+      button, a { -webkit-tap-highlight-color: transparent; }
+      .wrap { width: min(1120px, calc(100% - 40px)); margin-inline: auto; }
+
+      .nav {
+        height: 76px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .brand { display: flex; align-items: center; gap: 11px; font-size: 15px; font-weight: 750; letter-spacing: -0.02em; }
+      .brand-mark {
+        width: 38px; height: 38px; display: grid; place-items: center;
+        border: 1px solid rgba(89, 165, 255, 0.45); border-radius: 12px;
+        color: #b6d9ff; background: linear-gradient(145deg, rgba(89, 165, 255, 0.22), rgba(101, 224, 193, 0.08));
+      }
+      .brand-mark svg { width: 21px; height: 21px; }
+      .nav-links { display: flex; align-items: center; gap: 28px; color: var(--muted); font-size: 13px; }
+      .nav-links a:hover { color: var(--ink); }
+      .nav-cta { padding: 10px 15px; color: var(--ink) !important; border: 1px solid var(--line); border-radius: 10px; }
+
+      .hero {
+        min-height: 490px; padding: 86px 0 74px;
+        display: grid; grid-template-columns: 1.12fr 0.88fr; align-items: center; gap: 56px;
+      }
+      .eyebrow {
+        display: inline-flex; align-items: center; gap: 9px; color: #a9d2ff;
+        font-size: 11px; font-weight: 750; letter-spacing: 0.14em; text-transform: uppercase;
+      }
+      .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 15px var(--mint); }
+      h1 { margin: 22px 0 20px; max-width: 640px; font-size: clamp(42px, 6vw, 68px); line-height: 1.04; letter-spacing: -0.065em; }
+      h1 span { color: #83baff; }
+      .intro { max-width: 545px; margin: 0; color: #a9b9ce; font-size: 16px; line-height: 1.8; }
+      .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+      .button {
+        display: inline-flex; min-height: 46px; align-items: center; justify-content: center; gap: 10px;
+        padding: 0 17px; border: 1px solid var(--line); border-radius: 11px; font-size: 13px; font-weight: 700;
+        transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+      }
+      .button:hover { transform: translateY(-2px); border-color: rgba(131, 186, 255, 0.55); }
+      .button-primary { color: #04111f; border-color: transparent; background: linear-gradient(110deg, #85c1ff, #65e0c1); }
+      .button svg { width: 16px; height: 16px; }
+
+      .preview {
+        position: relative; padding: 22px; border: 1px solid rgba(161, 197, 240, 0.18); border-radius: 22px;
+        background: linear-gradient(145deg, rgba(23, 43, 69, 0.95), rgba(10, 23, 39, 0.95));
+        box-shadow: 0 32px 90px rgba(0, 0, 0, 0.32), inset 0 1px rgba(255,255,255,.04);
+      }
+      .preview::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; background: linear-gradient(135deg, rgba(89,165,255,.28), transparent 40%, rgba(101,224,193,.12)); mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; padding: 1px; }
+      .preview-top { display: flex; justify-content: space-between; align-items: center; padding-bottom: 17px; border-bottom: 1px solid var(--line); }
+      .preview-title { font-size: 13px; font-weight: 750; }
+      .live { display: flex; align-items: center; gap: 7px; color: #83e7c9; font-size: 10px; font-weight: 700; }
+      .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; padding-top: 15px; }
+      .tile { min-height: 106px; padding: 15px; border: 1px solid var(--line); border-radius: 13px; background: rgba(5, 15, 28, 0.42); }
+      .tile-label { color: var(--muted); font-size: 10px; }
+      .tile-value { margin-top: 13px; font-size: 22px; font-weight: 760; letter-spacing: -0.04em; }
+      .tile-value small { color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: 0; }
+      .mini-bars { height: 24px; display: flex; align-items: end; gap: 4px; margin-top: 12px; }
+      .mini-bars i { flex: 1; border-radius: 4px 4px 1px 1px; background: linear-gradient(#67b4ff, #2872c7); opacity: .8; }
+      .mini-bars i:nth-child(1) { height: 42%; } .mini-bars i:nth-child(2) { height: 70%; }
+      .mini-bars i:nth-child(3) { height: 55%; } .mini-bars i:nth-child(4) { height: 90%; }
+      .mini-bars i:nth-child(5) { height: 65%; } .mini-bars i:nth-child(6) { height: 100%; }
+      .orbit { height: 28px; display: flex; align-items: center; gap: 8px; margin-top: 11px; }
+      .orbit i { display: block; width: 8px; height: 8px; border: 1px solid #78c1ff; border-radius: 50%; box-shadow: 0 0 11px rgba(89,165,255,.6); }
+      .orbit i:nth-child(2) { width: 20px; border-radius: 10px; background: #327fca; }
+      .orbit i:nth-child(3) { border-color: #65e0c1; box-shadow: 0 0 11px rgba(101,224,193,.6); }
+      .preview-note { margin: 14px 0 0; color: #7f93ac; font-size: 10px; line-height: 1.6; }
+
+      .section { padding: 56px 0 78px; }
+      .section-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 25px; }
+      .kicker { color: #83baff; font-size: 10px; font-weight: 750; letter-spacing: .15em; text-transform: uppercase; }
+      h2 { margin: 10px 0 0; font-size: clamp(27px, 4vw, 38px); line-height: 1.16; letter-spacing: -0.045em; }
+      .section-copy { max-width: 395px; margin: 0 0 2px; color: var(--muted); font-size: 13px; line-height: 1.7; }
+      .projects { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
+      .project {
+        min-height: 245px; padding: 22px; border: 1px solid var(--line); border-radius: 17px;
+        background: linear-gradient(150deg, rgba(16, 32, 53, .9), rgba(11, 23, 39, .78));
+        transition: transform 180ms ease, border-color 180ms ease;
+      }
+      .project:hover { transform: translateY(-4px); border-color: rgba(131, 186, 255, .36); }
+      .project-icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; color: #a9d2ff; background: rgba(89, 165, 255, .12); }
+      .project:nth-child(2) .project-icon { color: #75e7c7; background: rgba(101, 224, 193, .11); }
+      .project:nth-child(3) .project-icon { color: #ffd285; background: rgba(255, 191, 94, .11); }
+      .project-icon svg { width: 21px; height: 21px; }
+      .project h3 { margin: 19px 0 9px; font-size: 17px; letter-spacing: -.025em; }
+      .project p { min-height: 62px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+      .tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 17px; }
+      .tag { padding: 6px 9px; border: 1px solid var(--line); border-radius: 20px; color: #b1c2d8; font-size: 9px; }
+
+      .features { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 25px; }
+      .feature { padding: 18px; border-top: 1px solid var(--line); }
+      .feature b { display: block; margin-bottom: 8px; font-size: 12px; }
+      .feature span { color: var(--muted); font-size: 11px; line-height: 1.65; }
+      .notice {
+        display: flex; gap: 13px; align-items: flex-start; margin-top: 31px; padding: 15px 17px;
+        border: 1px solid rgba(89, 165, 255, .2); border-radius: 12px; background: rgba(89, 165, 255, .055);
+      }
+      .notice svg { width: 17px; height: 17px; flex: 0 0 auto; margin-top: 1px; color: #83baff; }
+      .notice p { margin: 0; color: #a9b9ce; font-size: 11px; line-height: 1.7; }
+      .notice strong { color: var(--ink); }
+
+      footer { border-top: 1px solid var(--line); }
+      .footer-inner { min-height: 74px; display: flex; align-items: center; justify-content: space-between; gap: 16px; color: #8295ad; font-size: 10px; }
+      .footer-links { display: flex; gap: 18px; }
+      .footer-links a:hover { color: var(--ink); }
+
+      @media (max-width: 760px) {
+        .nav { height: 67px; }
+        .nav-links a:not(.nav-cta) { display: none; }
+        .nav-links { gap: 0; }
+        .hero { min-height: auto; grid-template-columns: 1fr; gap: 38px; padding: 66px 0 49px; }
+        .preview { max-width: 500px; }
+        .section { padding: 43px 0 60px; }
+        .section-head { display: block; }
+        .section-copy { margin-top: 13px; }
+        .projects { grid-template-columns: 1fr; }
+        .project { min-height: auto; }
+        .project p { min-height: 0; }
+        .features { grid-template-columns: 1fr 1fr; }
+      }
+      @media (max-width: 420px) {
+        .wrap { width: min(100% - 28px, 1120px); }
+        .brand { font-size: 13px; }
+        .nav-cta { padding: 9px 11px; font-size: 11px; }
+        .hero { padding-top: 50px; }
+        .intro { font-size: 14px; }
+        .preview { padding: 16px; }
+        .tile { padding: 12px; }
+        .features { gap: 7px; }
+        .feature { padding: 14px 10px; }
+        .footer-inner { align-items: flex-start; flex-direction: column; justify-content: center; padding: 16px 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="wrap nav">
+      <a class="brand" href="#" aria-label="TP STEM Control - Trang chủ">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 7.3v9.4L12 21l7.5-4.3V7.3L12 3Z"/><path d="m8.5 9.2 3.5-2 3.5 2v5.6l-3.5 2-3.5-2V9.2Z"/><path d="M12 7.2v9.6"/></svg>
+        </span>
+        TP STEM Control
+      </a>
+      <nav class="nav-links" aria-label="Điều hướng chính">
+        <a href="#du-an">Dự án</a>
+        <a href="#tinh-nang">Tính năng</a>
+        <a class="nav-cta" href="https://github.com/lenguyenn1401-coder/App_Voice_Bot" target="_blank" rel="noreferrer">Mã nguồn GitHub ↗</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="wrap hero" aria-labelledby="hero-title">
+        <div>
+          <div class="eyebrow"><span class="pulse"></span> Nền tảng phòng lab STEM</div>
+          <h1 id="hero-title">Biến ý tưởng<br />thành <span>chuyển động.</span></h1>
+          <p class="intro">
+            Một nơi để khám phá và quản lý các dự án STEM thông minh — từ trợ lý giọng nói AI đến xe robot và bếp nướng IoT.
+          </p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#du-an">
+              Khám phá dự án
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+            <a class="button" href="https://github.com/lenguyenn1401-coder/App_Voice_Bot" target="_blank" rel="noreferrer">Xem mã nguồn ↗</a>
+          </div>
+        </div>
+
+        <aside class="preview" aria-label="Minh họa bảng điều khiển STEM">
+          <div class="preview-top">
+            <div class="preview-title">Trung tâm điều khiển STEM</div>
+            <div class="live"><span class="pulse"></span> BẢN GIỚI THIỆU</div>
+          </div>
+          <div class="tiles">
+            <div class="tile">
+              <div class="tile-label">DỰ ÁN ĐANG PHÁT TRIỂN</div>
+              <div class="tile-value">03 <small>hệ thống</small></div>
+              <div class="mini-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="tile">
+              <div class="tile-label">KẾT NỐI THIẾT BỊ</div>
+              <div class="tile-value">IoT <small>ready</small></div>
+              <div class="orbit" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="tile">
+              <div class="tile-label">GIAO DIỆN</div>
+              <div class="tile-value">Web <small>+ Mobile</small></div>
+              <div class="tile-label" style="margin-top: 8px">Thiết kế tương thích đa thiết bị</div>
+            </div>
+            <div class="tile">
+              <div class="tile-label">NỀN TẢNG</div>
+              <div class="tile-value">STEM <small>Lab</small></div>
+              <div class="tile-label" style="margin-top: 8px">Học tập · Sáng tạo · Điều khiển</div>
+            </div>
+          </div>
+          <p class="preview-note">Trang giới thiệu tĩnh — bảng điều khiển thiết bị cần máy chủ ứng dụng.</p>
+        </aside>
+      </section>
+
+      <section class="wrap section" id="du-an" aria-labelledby="projects-title">
+        <div class="section-head">
+          <div>
+            <div class="kicker">Ba dự án · Một nền tảng</div>
+            <h2 id="projects-title">Công nghệ gần gũi<br />với lớp học.</h2>
+          </div>
+          <p class="section-copy">Kết hợp phần cứng, phần mềm và dữ liệu thời gian thực để biến bài học STEM thành trải nghiệm trực quan.</p>
+        </div>
+
+        <div class="projects">
+          <article class="project">
+            <div class="project-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3m0 12v3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M3 12h3m12 0h3M5.6 18.4l2.1-2.1m8.6-8.6 2.1-2.1"/><circle cx="12" cy="12" r="4"/></svg>
+            </div>
+            <h3>Voice Bot AI</h3>
+            <p>Trợ lý giọng nói có thể lắng nghe, hiểu yêu cầu và phản hồi bằng hội thoại tự nhiên.</p>
+            <div class="tags"><span class="tag">Nhận dạng giọng nói</span><span class="tag">AI hội thoại</span><span class="tag">Phát âm thanh</span></div>
+          </article>
+          <article class="project">
+            <div class="project-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16h14l-1.5-6h-11L5 16Z"/><path d="M7 10l1-3h8l1 3M7 16v2m10-2v2"/><circle cx="8" cy="17" r="1"/><circle cx="16" cy="17" r="1"/></svg>
+            </div>
+            <h3>Xe STEM</h3>
+            <p>Khám phá điều khiển chuyển động, cảm biến khoảng cách, servo và theo dõi pin.</p>
+            <div class="tags"><span class="tag">Điều khiển xe</span><span class="tag">Cảm biến</span><span class="tag">An toàn</span></div>
+          </article>
+          <article class="project">
+            <div class="project-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13h16v6H4zM6 13c0-4 2.5-7 6-7s6 3 6 7"/><path d="M8 3v2m4-4v3m4-1v2m-4 8v3m-4-3v3m8-3v3"/></svg>
+            </div>
+            <h3>Bếp nướng thông minh</h3>
+            <p>Theo dõi nhiệt độ, quạt hút khói, động cơ quay và cảnh báo quá nhiệt.</p>
+            <div class="tags"><span class="tag">IoT nhiệt độ</span><span class="tag">Hẹn giờ</span><span class="tag">Cảnh báo</span></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="wrap section" id="tinh-nang" aria-labelledby="features-title">
+        <div class="kicker">Được thiết kế cho thực hành</div>
+        <h2 id="features-title">Tập trung vào điều quan trọng.</h2>
+        <div class="features">
+          <div class="feature"><b>Điều khiển thời gian thực</b><span>Kiến trúc WebSocket cập nhật trạng thái thiết bị trực tiếp.</span></div>
+          <div class="feature"><b>An toàn phần cứng</b><span>Dừng khẩn cấp và cảnh báo được đặt ở vị trí ưu tiên.</span></div>
+          <div class="feature"><b>Giao diện thích ứng</b><span>Trải nghiệm được thiết kế cho máy tính, máy tính bảng và điện thoại.</span></div>
+          <div class="feature"><b>Mô phỏng trước</b><span>Thử luồng điều khiển với thiết bị mô phỏng trước khi kết nối phần cứng.</span></div>
+        </div>
+        <div class="notice" role="note">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
+          <p><strong>Về phiên bản này:</strong> Đây là trang giới thiệu tĩnh được lưu trữ trên GitHub Pages. Các tính năng đăng nhập, mô phỏng trực tiếp, API và điều khiển thiết bị cần máy chủ Node.js riêng; trang này không gửi lệnh đến phần cứng.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap footer-inner">
+        <span>© 2026 TP STEM Control · Dự án học tập STEM</span>
+        <div class="footer-links">
+          <a href="https://github.com/lenguyenn1401-coder/App_Voice_Bot" target="_blank" rel="noreferrer">GitHub ↗</a>
+          <a href="#hero-title">Lên đầu trang ↑</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
