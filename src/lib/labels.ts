@@ -14,6 +14,14 @@ export const DEVICE_LABELS: Record<string, string> = {
 
 export const TASK_LABELS: Record<string, string> = {
   system: 'Hệ thống',
+  vb_mic: 'Thu âm giọng nói',
+  vb_speaker: 'Phát giọng nói',
+  car_drive: 'Điều khiển động cơ trái & phải',
+  car_camera: 'Camera mô phỏng',
+  car_sensors: 'Đọc cảm biến khoảng cách',
+  grill_heater: 'Phiên nướng',
+  grill_temp_sensor: 'Đọc nhiệt độ',
+  grill_alert: 'Cảnh báo quá nhiệt',
   vb_record: 'Thu âm giọng nói',
   vb_stt: 'Chuyển giọng nói thành văn bản',
   vb_ai: 'Xử lý câu hỏi AI',
@@ -68,6 +76,11 @@ export const ACTION_LABELS: Record<string, string> = {
   toggle_sensor_fault: 'Mô phỏng lỗi cảm biến',
   toggle_speaker: 'Bật/tắt loa',
   auto_stop_leave: 'Tự dừng khi rời trang',
+  set_fan_auto: 'Bật/tắt hút khói tự động',
+  set_rotisserie: 'Chỉnh tốc độ/chiều quay',
+  timer_pause: 'Tạm dừng hẹn giờ',
+  timer_resume: 'Tiếp tục hẹn giờ',
+  timer_cancel: 'Hủy hẹn giờ',
 };
 
 /** Các lệnh gửi liên tục (joystick, kéo thanh trượt) — không bật thông báo nổi cho từng lần. */
