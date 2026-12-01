@@ -589,7 +589,7 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
             type="button"
             onClick={onBack}
             aria-label="Quay lại trang chủ"
-            className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2A] text-sm font-medium flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            className="h-10 px-3 shrink-0 whitespace-nowrap rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2A] text-sm font-medium flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">Quay lại trang chủ</span>
@@ -642,7 +642,7 @@ export const VoiceBotView: React.FC<VoiceBotViewProps> = ({
           <div className="text-xs text-slate-500 dark:text-slate-400">Trạng thái Bot</div>
           <div className={`mt-1 text-sm font-bold flex items-center gap-1.5 ${voicebot.online ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600'}`}>
             <span className={`w-2 h-2 rounded-full ${voicebot.online ? 'bg-emerald-500' : 'bg-red-500'}`} />
-            {voicebot.online ? 'Online' : 'Offline'}
+            {voicebot.online ? 'Trực tuyến' : 'Ngoại tuyến'}
           </div>
         </div>
         <div className="p-3.5 rounded-xl bg-white dark:bg-[#131C2A] border border-slate-200/80 dark:border-slate-800">

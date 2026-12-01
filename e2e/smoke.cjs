@@ -104,7 +104,7 @@ async function expectVisible(page, label, locator) {
     // --- Lịch sử: phải có lệnh vừa gửi, bộ lọc hoạt động ---
     await page.goto(BASE + '/history');
     await page.waitForTimeout(1500);
-    await expectVisible(page, label, page.getByText('Dừng khẩn cấp'));
+    await expectVisible(page, label, page.locator('text=Dừng khẩn cấp >> visible=true'));
     await page.getByLabel('Dự án').selectOption('grill');
     await page.waitForTimeout(1000);
     await page.screenshot({ path: path.join(OUT, `${label}-13-history-filtered.png`), fullPage: true });

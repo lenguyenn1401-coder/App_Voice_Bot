@@ -326,7 +326,7 @@ export const StemCarView: React.FC<StemCarViewProps> = ({
               if (fullscreen) setFullscreen(false);
               else onBack();
             }}
-            className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2A] text-sm font-medium flex items-center gap-1.5 cursor-pointer"
+            className="h-10 px-3 shrink-0 whitespace-nowrap rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2A] text-sm font-medium flex items-center gap-1.5 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             {fullscreen ? (
